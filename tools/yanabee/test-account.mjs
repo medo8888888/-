@@ -263,6 +263,7 @@ class Fake {
   storage(method, p, body, c) {
     const B = 'yanabee-submissions';
     if (c.bad) return c.bad;
+    if (p.includes('yanabee-albums') || p.includes('yanabee-library')) return this.c27store(method, p, body, c);
     if (p.includes('yanabee-logos')) {   // 0014: <team>/<file>, the team's leader or the admin; signed-in people read
       const LB = 'yanabee-logos', deny = { status: 400, body: { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' } };
       if (!c.uid) return deny;
@@ -367,15 +368,22 @@ class Fake {
 
     if (table === 'yb_events') {
       const canManage = comp => admin || (c.role === 'officer' && this.officers.some(o => o.user_id === me && o.competition === comp));
-      const cols = ['competition', 'kind', 'title', 'starts_at', 'place', 'team_ids', 'category', 'note', 'status'];
+      const cols = ['competition', 'kind', 'title', 'starts_at', 'place', 'team_ids', 'category', 'note', 'status'].concat(this.c27 ? ['place_id'] : []);
+      const pl = (b, old) => {   // 0027: yb_events_a_place copies the place name
+        if (!b || !b.place_id) return null;
+        const x = (this.places || []).find(y => y.id === b.place_id && (y.active || (old && old.place_id === b.place_id)));
+        if (!x) return err(400, 'P0001', 'invalid_place');
+        b.place = x.name; return null;
+      };
       if (method === 'GET') return finish(this.events.map(e => ({ ...e })));
       if (method === 'POST') {
         const b = Array.isArray(body) ? body[0] : body;
         if (Object.keys(b || {}).some(k => !cols.includes(k))) return deny();
         if (!canManage(b.competition)) return err(403, '42501', 'new row violates row-level security policy for table "yb_events"');
         if ((b.team_ids || []).some(id => !this.teams.some(t => t.id === id))) return err(400, 'P0001', 'invalid_team');
+        const pe = pl(b); if (pe) return pe;
         const e = { id: this.uid(), competition: b.competition, kind: b.kind || 'other', title: String(b.title).trim(), starts_at: b.starts_at, place: b.place ?? null, team_ids: [...new Set(b.team_ids || [])],
-          category: b.category ?? null, note: b.note ?? null, status: 'scheduled', created_by: me };
+          category: b.category ?? null, note: b.note ?? null, status: 'scheduled', created_by: me, ...(this.c27 ? { place_id: b.place_id || null } : {}) };
         this.events.push(e);
         return rep ? { status: 201, body: [{ ...e }] } : { status: 201 };
       }
@@ -383,6 +391,7 @@ class Fake {
         if (Object.keys(body || {}).some(k => !cols.includes(k))) return deny();
         if (body.status !== undefined && !['scheduled', 'changed', 'cancelled'].concat(this.c25 ? ['postponed'] : []).includes(body.status)) return err(400, '23514', 'new row for relation "yb_events" violates check constraint "yb_events_status_chk"');
         const targets = filterRows(this.events.filter(e => canManage(e.competition)), q);
+        for (const e of targets) { const pe = pl(body, e); if (pe) return pe; }
         targets.forEach(e => {
           const moved = (body.starts_at !== undefined && body.starts_at !== e.starts_at) || (body.place !== undefined && body.place !== e.place);
           if (body.status === 'postponed' && e.status !== 'postponed' && this.c25) {
@@ -480,6 +489,178 @@ class Fake {
     return deny();
   }
 
+  /* ---- migration 0027: team links, places, albums, the library. Off unless a test sets c27. ---- */
+  c27init() {
+    if (this.tlinks) return;
+    this.tlinks = new Map(); this.places = []; this.albums = []; this.albPhotos = []; this.albObjs = new Map(); this.lib = []; this.libObjs = new Map();
+  }
+  c27people(t) {
+    return [...this.members.filter(m => m.team_id === t).map(m => m.user_id), (this.teams.find(x => x.id === t) || {}).leader_id,
+      ...this.links.filter(l => (this.members.find(m => m.id === l.member_id) || {}).team_id === t).map(l => l.parent_id)].filter(Boolean);
+  }
+  c27photoOk(t) { const ms = this.members.filter(m => m.team_id === t); return ms.length > 0 && ms.every(m => m.photo_consent === 'yes'); }
+  c27edit(a, c) { return !!a && !!c.uid && (c.role === 'admin' || (a.created_by === c.uid && a.team_id && a.status !== 'hidden' && this.teams.some(t => t.id === a.team_id && t.leader_id === c.uid))); }
+  c27see(a, c) { return this.c27edit(a, c) || (!!c.uid && !!a && a.status === 'published' && (!a.team_id || this.c27photoOk(a.team_id))); }
+  c27json(a, c) {
+    const ed = this.c27edit(a, c);
+    return { id: a.id, title: a.title, note: a.note, team_id: a.team_id, team: a.team_id ? (this.teams.find(t => t.id === a.team_id) || {}).name : null, status: a.status, cover: a.cover,
+      created_at: a.created_at, published_at: a.published_at, count: this.albPhotos.filter(p => p.album_id === a.id).length, mine: ed,
+      review_note: ed ? a.review_note : null, hidden_for_consent: ed && a.team_id ? !this.c27photoOk(a.team_id) : null };
+  }
+  c27linkOk(kind, u) {
+    const SAFE = /^https:\/\/[A-Za-z0-9.-]+(\/[A-Za-z0-9._~!$&()*+,;=:@%/?#-]*)?$/;
+    const H = { instagram: ['instagram.com', 'www.instagram.com'], youtube: ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'], x: ['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com'],
+      tiktok: ['tiktok.com', 'www.tiktok.com', 'vm.tiktok.com'], facebook: ['facebook.com', 'www.facebook.com', 'm.facebook.com', 'fb.com'], snapchat: ['snapchat.com', 'www.snapchat.com'] };
+    if (typeof u !== 'string' || !SAFE.test(u) || u.length < 12 || u.length > 200) return false;
+    const host = u.slice(8).split(/[/?#]/)[0].toLowerCase(), rest = u.slice(8 + host.length);
+    if (/(^|\.)(wa\.me|t\.me|telegram\.me|telegram\.org|discord\.gg|whatsapp\.com)$/.test(host) || /^[0-9.]+$/.test(host) || !host.includes('.')) return false;
+    if (kind === 'website') return true;
+    return rest.length >= 2 && (H[kind] || []).includes(host);
+  }
+  c27read(name, body, c) {
+    if (!this.c27) return err(404, 'PGRST202', 'Could not find the function public.' + name);
+    this.c27init();
+    const ok = d => ({ status: 200, body: d });
+    const ORDER = ['instagram', 'youtube', 'x', 'tiktok', 'facebook', 'snapchat', 'website'];
+    const linksOf = t => [...(this.tlinks.get(t) || [])].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)).map(l => ({ kind: l.kind, url: l.url }));
+    if (name === 'yb_team_links_public') return ok(this.teams.filter(t => t.status === 'approved').map(t => ({ team_id: t.id, name: t.name, color: null, badge: null, links: linksOf(t.id) })));
+    if (name === 'yb_team_links_get') {
+      const t = this.teams.find(x => x.id === body.team_id);
+      return ok(t && (t.status === 'approved' || c.role === 'admin' || (c.uid && this.c27people(t.id).includes(c.uid))) ? linksOf(t.id) : []);
+    }
+    if (name === 'yb_places_list') return ok(this.places.filter(p => p.active || c.role === 'admin').map(p => ({ ...p })));
+    if (name === 'yb_library_list') return ok(this.lib.filter(x => x.audience === 'all' || c.uid).map(x => ({ ...x })));
+  }
+  c27rpc(name, body, c) {
+    if (!this.c27) return err(404, 'PGRST202', 'Could not find the function public.' + name);
+    this.c27init();
+    const ok = d => ({ status: 200, body: d }), no = e => ok({ ok: false, error: e });
+    const raise = () => err(403, '42501', 'permission_denied'), admin = c.role === 'admin', me = c.uid;
+    const admins = () => this.profiles.filter(p => p.role === 'admin').map(p => p.id);
+    if (name === 'yb_team_links_set') {
+      const t = this.teams.find(x => x.id === body.team_id);
+      if (!t) return no('not_found');
+      if (!(admin || t.leader_id === me)) return raise();
+      const L = body.links || {};
+      for (const k of Object.keys(L)) if (!['instagram', 'youtube', 'x', 'tiktok', 'facebook', 'snapchat', 'website'].includes(k) || typeof L[k] !== 'string' || (L[k].trim() && !this.c27linkOk(k, L[k].trim()))) return ok({ ok: false, error: 'bad_link', kind: k });
+      const cur = (this.tlinks.get(t.id) || []).filter(l => !(l.kind in L));
+      Object.keys(L).forEach(k => { if (L[k].trim()) cur.push({ kind: k, url: L[k].trim() }); });
+      this.tlinks.set(t.id, cur);
+      if (!admin && Object.keys(L).length) this.notify(admins(), 'team_links', { team_id: t.id, team: t.name });
+      return ok({ ok: true, links: this.c27read('yb_team_links_get', { team_id: t.id }, { role: 'admin' }).body });
+    }
+    if (name === 'yb_place_save' || name === 'yb_place_hide') {
+      if (!admin) return raise();
+      if (name === 'yb_place_hide') { const x = this.places.find(y => y.id === body.id); if (!x) return no('not_found'); x.active = !body.hide; return ok({ ok: true, place: { ...x } }); }
+      const p = body.p || {}, nm = String(p.name || '').replace(/\s+/g, ' ').trim();
+      if (nm.length < 2 || nm.length > 60) return no('invalid_data');
+      if (p.map_url && !/^https:\/\/(www\.google\.com\/maps|maps\.google\.com|goo\.gl|maps\.app\.goo\.gl|maps\.apple\.com|(www\.|ul\.)?waze\.com|(www\.)?openstreetmap\.org|osm\.org)[/?#]/.test(p.map_url)) return no('bad_link');
+      if (this.places.some(x => x.name.toLowerCase() === nm.toLowerCase() && x.id !== p.id)) return no('duplicate');
+      let x = this.places.find(y => y.id === p.id);
+      if (!x) { x = { id: this.uid(), active: true }; this.places.push(x); }
+      Object.assign(x, { name: nm, address: p.address || null, map_url: p.map_url || null, kind: p.kind || 'other', note: p.note || null });
+      return ok({ ok: true, place: { ...x } });
+    }
+    if (name === 'yb_library_save' || name === 'yb_library_remove') {
+      if (!admin) return raise();
+      if (name === 'yb_library_remove') { const x = this.lib.find(y => y.id === body.id); if (!x) return no('not_found'); this.lib.splice(this.lib.indexOf(x), 1); return ok({ ok: true, path: x.path }); }
+      const p = body.p || {}, t = String(p.title || '').trim(), old = this.lib.find(y => y.id === p.id);
+      if (t.length < 2 || !['book', 'link'].includes(p.kind)) return no('invalid_data');
+      let path = null, url = null;
+      if (p.kind === 'link') { if (!this.c27linkOk('website', p.url)) return no('bad_link'); url = p.url; }
+      else { path = p.path || (old && old.path); if (!path || !this.libObjs.has(path)) return no('invalid_data'); }
+      const x = old || { id: this.uid(), created_at: this.now() };
+      const oldPath = old && old.path && old.path !== path ? old.path : null;
+      Object.assign(x, { title: t, note: p.note || null, kind: p.kind, url, path, category: p.category || null, audience: p.audience === 'all' ? 'all' : 'members', sort: 0 });
+      if (!old) this.lib.push(x);
+      return ok({ ok: true, item: { ...x }, old_path: oldPath });
+    }
+    const a = this.albums.find(x => x.id === (body.album_id || (body.p && body.p.id)));
+    if (name === 'yb_albums_list') return ok(this.albums.filter(x => this.c27see(x, c)).map(x => this.c27json(x, c)));
+    if (name === 'yb_album_photos') return a && this.c27see(a, c) ? ok({ ok: true, photos: this.albPhotos.filter(p => p.album_id === a.id).map(p => ({ ...p })) }) : no('not_found');
+    if (name === 'yb_album_save') {
+      const p = body.p || {}, t = String(p.title || '').trim();
+      if (t.length < 2 || t.length > 80) return no('invalid_data');
+      if (a) { if (!this.c27edit(a, c)) return raise(); a.title = t; a.note = p.note || null; return ok({ ok: true, album: this.c27json(a, c) }); }
+      let tid = p.team_id || null;
+      if (!admin) { tid = tid || (this.teams.find(x => x.leader_id === me) || {}).id; if (!tid || !this.teams.some(x => x.id === tid && x.leader_id === me)) return raise(); }
+      const x = { id: this.uid(), title: t, note: p.note || null, team_id: tid, status: 'draft', cover: null, review_note: null, created_by: me, created_at: this.now(), published_at: null };
+      this.albums.push(x);
+      return ok({ ok: true, album: this.c27json(x, c) });
+    }
+    if (!a) return no('not_found');
+    if (name === 'yb_album_moderate') {
+      if (!admin) return raise();
+      if (body.action === 'publish') {
+        if (!this.albPhotos.some(p => p.album_id === a.id)) return no('empty');
+        const first = !a.published_at;
+        a.status = 'published'; a.review_note = null; a.published_at = a.published_at || this.now();
+        if (first) this.notify((a.team_id ? this.c27people(a.team_id) : this.profiles.map(p => p.id)).filter(u => u !== me), 'album_new', { album_id: a.id, title: a.title });
+        else if (a.created_by && a.created_by !== me) this.notify([a.created_by], 'album_published', { album_id: a.id, title: a.title });
+        return ok({ ok: true });
+      }
+      if (body.action === 'return') {
+        if (a.status !== 'pending') return no('wrong_status');
+        if (String(body.note || '').trim().length < 3) return no('reason_required');
+        a.status = 'draft'; a.review_note = String(body.note).trim();
+        if (a.created_by) this.notify([a.created_by], 'album_returned', { album_id: a.id, title: a.title, note: a.review_note });
+        return ok({ ok: true });
+      }
+      if (body.action === 'hide') { a.status = 'hidden'; return ok({ ok: true }); }
+      return no('invalid_data');
+    }
+    if (!this.c27edit(a, c)) return raise();
+    if (name === 'yb_album_photo_add') {
+      if (!String(body.path || '').startsWith(a.id + '/') || !this.albObjs.has(body.path)) return no('invalid_data');
+      if (this.albPhotos.some(p => p.path === body.path)) return no('duplicate');
+      const ph = { id: this.uid(), album_id: a.id, path: body.path, caption: body.caption || null, created_at: this.now() };
+      this.albPhotos.push(ph);
+      a.cover = a.cover || ph.path;
+      const pend = a.status === 'published' && !admin;
+      if (pend) { a.status = 'pending'; this.notify(admins(), 'album_pending', { album_id: a.id, title: a.title }); }
+      return ok({ ok: true, id: ph.id, pending: pend });
+    }
+    if (name === 'yb_album_photo_remove' || name === 'yb_album_cover') {
+      const ph = this.albPhotos.find(p => p.id === body.photo_id && p.album_id === a.id);
+      if (!ph) return no('not_found');
+      if (name === 'yb_album_cover') { a.cover = ph.path; return ok({ ok: true }); }
+      this.albPhotos.splice(this.albPhotos.indexOf(ph), 1);
+      if (a.cover === ph.path) a.cover = (this.albPhotos.find(p => p.album_id === a.id) || {}).path || null;
+      return ok({ ok: true, path: ph.path });
+    }
+    if (name === 'yb_album_submit') {
+      if (a.status !== 'draft') return no('wrong_status');
+      if (!this.albPhotos.some(p => p.album_id === a.id)) return no('empty');
+      a.status = 'pending'; a.review_note = null;
+      this.notify(admins(), 'album_pending', { album_id: a.id, title: a.title });
+      return ok({ ok: true });
+    }
+    if (name === 'yb_album_delete') { this.albums.splice(this.albums.indexOf(a), 1); this.albPhotos = this.albPhotos.filter(p => p.album_id !== a.id); return ok({ ok: true }); }
+    return err(404, 'PGRST202', 'Could not find the function public.' + name);
+  }
+  c27store(method, p, body, c) {
+    const deny = { status: 400, body: { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' } };
+    if (!this.c27) return { status: 400, body: { statusCode: '404', error: 'Bucket not found', message: 'Bucket not found' } };
+    this.c27init();
+    const lib = p.includes('yanabee-library'), B = lib ? 'yanabee-library' : 'yanabee-albums', objs = lib ? this.libObjs : this.albObjs;
+    const write = path => { const parts = path.split('/'); if (parts.length !== 2 || !parts[1]) return false; if (lib) return c.role === 'admin'; return this.c27edit(this.albums.find(a => a.id === parts[0]), c); };
+    const readOk = path => {
+      if (lib) { const x = this.lib.find(y => y.path === path); return c.role === 'admin' || (!!x && (x.audience === 'all' || !!c.uid)); }
+      return this.c27see(this.albums.find(a => a.id === path.split('/')[0]), c);
+    };
+    if (method === 'POST' && p.startsWith(`object/sign/${B}`)) return { status: 200, body: ((body && body.paths) || []).map(x => (objs.has(x) && readOk(x) ? { path: x, signedURL: `/object/sign/${B}/${x}?token=t-${this.tick}`, error: null } : { path: x, signedURL: null, error: 'Either the object does not exist or you do not have access to it' })) };
+    if (!c.uid) return deny;
+    if (method === 'POST' && p.startsWith(`object/${B}/`)) {
+      const path = p.slice(`object/${B}/`.length);
+      if (!write(path)) return deny;
+      if (objs.has(path)) return { status: 400, body: { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' } };
+      objs.set(path, c.uid);
+      return { status: 200, body: { Key: `${B}/${path}`, Id: this.uid() } };
+    }
+    if (method === 'DELETE' && p === `object/${B}`) { const gone = ((body && body.prefixes) || []).filter(x => objs.has(x) && write(x)); gone.forEach(x => objs.delete(x)); return { status: 200, body: gone.map(name => ({ name, bucket_id: B })) }; }
+    return { status: 400, body: { statusCode: '404', error: 'not_found', message: 'Object not found' } };
+  }
+
   /* ---- RPC ---- */
   rpc(name, method, body, c) {
     if (c.bad) return c.bad;
@@ -489,8 +670,10 @@ class Fake {
     if (name === 'yb_public_results') return { status: 200, body: this.published ? this.totals().map(r => ({ team_name: r.team_name, hifz: r.hifz, fahm: r.fahm, tatbiq: r.tatbiq, football: r.football, chess: r.chess, total: r.total, rank: r.rank })) : [] };   // anon too (0010)
     if (name === 'yb_public_projects') return { status: 200, body: this.subs.filter(x => x.featured && x.status === 'accepted').map(x => ({ id: x.id, team_name: (this.teams.find(t => t.id === x.team_id) || {}).name,
       kind: x.kind, title: x.title, value_text: x.value_text, place: x.place, done_on: x.done_on, summary: x.summary, results: x.results, beneficiaries: x.beneficiaries, photos: [...x.photos], featured_at: x.featured_at })) };   // anon too (0008)
+    if (/^yb_(team_links_public|team_links_get|places_list|library_list)$/.test(name)) return this.c27read(name, body || {}, c);
     if (!me) return err(401, '42501', `permission denied for function ${name}`);
     const raise = (key, code = 'P0001') => err(code === '42501' ? 403 : 400, code, key);
+    if (/^yb_(team_links_set|place_save|place_hide|album_\w+|albums_list|library_save|library_remove)$/.test(name)) return this.c27rpc(name, body || {}, c);
     const admin = c.role === 'admin';
     const SIG = { publish_state: ['state', 'prev'], yb_seek_adults: [], yb_seek_adult_confirm: ['target', 'ok'], yb_seek_me: [], yb_seek_save: ['p'], yb_seek_stop: [], yb_seek_guardian: ['code'], yb_guardian_seekers: [], yb_seek_guardian_revoke: ['seeker'], yb_seek_pool: [],
       yb_invite_send: ['seeker'], yb_invite_cancel: ['id'], yb_invite_answer: ['id', 'accept'], yb_set_transfers: ['allow'], yb_seek_stats: [],
@@ -2430,7 +2613,7 @@ let teamId = '';
   await settle(AD);
   const stateBefore = world.count(/tournament_state/);
   await signInOk(AD, ADMIN.email);
-  check('admin screen: role badge الإدارة, fourteen tabs (الرئيسية first, with الإحصاءات, الأخبار, الجدول, النتائج, المشاريع, التواصل, التحكيم)', (await AD.locator('.a-head .a-badge').innerText()) === 'الإدارة' && /^الرئيسية.*الإحصاءات.*الأخبار.*الجدول/.test((await AD.locator('[role=tab]').allInnerTexts()).join('|').replace(/\s+/g, ' ')) && (await AD.locator('[role=tab]').count()) === 14);
+  check('admin screen: role badge الإدارة, sixteen tabs (الرئيسية first, with الإحصاءات, الأخبار, الجدول, النتائج, المشاريع, التواصل, التحكيم)', (await AD.locator('.a-head .a-badge').innerText()) === 'الإدارة' && /^الرئيسية.*الإحصاءات.*الأخبار.*الجدول/.test((await AD.locator('[role=tab]').allInnerTexts()).join('|').replace(/\s+/g, ' ')) && (await AD.locator('[role=tab]').count()) === 16);
   check('admin load reads the published board once (the home tab\'s numbers) and does not poll it', world.count(/tournament_state/) - stateBefore <= 1);
   const counts = await AD.locator('.a-counters .a-count').allInnerTexts();
   check('counters by status (1 قيد المراجعة, 0 مطلوب تعديل, total 1)', counts.some(c => /^1\s*كل الفرق/.test(c.replace(/\n/g, ' '))) && counts.some(c => /^1\s*قيد المراجعة/.test(c.replace(/\n/g, ' '))) && counts.some(c => /^0\s*مطلوب تعديل/.test(c.replace(/\n/g, ' '))) && counts.some(c => /^0\s*معتمد/.test(c.replace(/\n/g, ' '))));
@@ -2557,7 +2740,7 @@ let memberEmail = 'sara@t.test', parentEmail = 'parent@t.test';
   check('member sees own consent status (received: set by the admin)', /استُلمت موافقة ولي الأمر/.test(mt));
   check('no admin / leader controls on the member screen', !(await M.locator('input[role=switch], form.a-add, button[data-fk=submit], .a-tabs-4').count()));
   const reqs = world.log.filter(l => l.who === world.profileByEmail(memberEmail).id).map(l => l.path.replace('/rest/v1/', ''));
-  check('member screen reads only my_team, my_roster, tournament_state and the own profile (never teams, team_members, profiles list)', reqs.every(r => /^(rpc\/(my_team|join_team|yb_attend_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_journey_me|yb_team_board|yb_my_pledges|yb_week_race|yb_mark_read|yb_my_scores|yb_my_prefs|yb_feed|yb_seek_me|yb_team_staff)|my_roster|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(reqs)].join());
+  check('member screen reads only my_team, my_roster, tournament_state and the own profile (never teams, team_members, profiles list)', reqs.every(r => /^(rpc\/(my_team|join_team|yb_attend_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_journey_me|yb_team_board|yb_my_pledges|yb_week_race|yb_mark_read|yb_my_scores|yb_my_prefs|yb_feed|yb_seek_me|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list)|my_roster|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(reqs)].join());
   const tour = await M.locator('.a-sched').innerText();
   check('schedule card shows the empty state before the tournament is published', /لم تُنشر بيانات البطولة بعد/.test(tour));
   // second account tries the same name
@@ -2612,7 +2795,7 @@ let memberEmail = 'sara@t.test', parentEmail = 'parent@t.test';
   const chips = await P.locator('.a-child .a-consent .a-chip').allInnerTexts();
   check('two children: one «استُلمت», one «لم تُستلم بعد»; ONE schedule card for the shared team', chips.some(c => /^استُلمت/.test(c)) && chips.some(c => /لم تُستلم/.test(c)) && (await P.locator('.a-sched').count()) === 1);
   const preqs = world.log.filter(l => l.who === world.profileByEmail(parentEmail).id).map(l => l.path.replace('/rest/v1/', ''));
-  check('parent screen reads only my_children, tournament_state and the own profile', preqs.every(r => /^(rpc\/(link_child|yb_link_requests_mine|yb_attend_mine|yb_survey_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_parent_week|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_child_journey|yb_week_race|yb_mark_read|yb_my_scores|yb_my_judging|yb_my_prefs|yb_feed|yb_guardian_seekers|yb_team_staff)|my_children|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(preqs)].join());
+  check('parent screen reads only my_children, tournament_state and the own profile', preqs.every(r => /^(rpc\/(link_child|yb_link_requests_mine|yb_attend_mine|yb_survey_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_parent_week|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_child_journey|yb_week_race|yb_mark_read|yb_my_scores|yb_my_judging|yb_my_prefs|yb_feed|yb_guardian_seekers|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list)|my_children|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(preqs)].join());
   check('parent console clean', P.errs.length === 0, P.errs.join('|'));
   world.P = P;
 }
@@ -3237,7 +3420,7 @@ section('demo mode: why sign up + three demo users, no admin, no backend');
   await S1.goto(`${ORIGIN}/index.html`);
   check('…the cleanup runs on every page (home page too)', await ok(S1.waitForFunction(() => localStorage.getItem('yanabee-session-v1') === null, null, { timeout: 4000 })));
   await S1.waitForLoadState('load'); await sleep(300);   // the home page's status strip asks for the public count after load
-  check('…the home page asked the real backend only for the public team count, the public announcements and the picked projects, signed out', fake.log.every(l => /yb_registration_stats|\/yb_announcements$|\/rpc\/yb_public_projects$/.test(l.path) && l.who === 'anon'), JSON.stringify(fake.log.map(l => l.path + ':' + l.who)));
+  check('…the home page asked the real backend only for the public team count, the public announcements, the picked projects and the public library, signed out', fake.log.every(l => /yb_registration_stats|\/yb_announcements$|\/rpc\/yb_public_projects$|\/rpc\/yb_library_list$/.test(l.path) && l.who === 'anon'), JSON.stringify(fake.log.map(l => l.path + ':' + l.who)));
   fake.log = [];   // the demo checks below count requests from here
   await S1.goto(`${ORIGIN}/account.html`); await settle(S1);
   check('with a real backend the page still offers sign-up AND the demo side by side', (await S1.locator('[data-demo]').count()) === 3 && (await S1.locator('#panel-login').isVisible()) && /ليش تنشئ حسابًا؟/.test(await text(S1)));
@@ -4796,7 +4979,7 @@ section('the phone dashboard: a bottom bar like the apps, «المزيد», and 
   await A.waitForSelector('.a-dock [data-dock=teams]', { timeout: 8000 });
   check('admin bar: الرئيسية · الفرق · الأخبار · … · المزيد', (await A.locator('.a-dock .a-dock-b[data-dock]:not([data-dock=bell]):not([data-dock=more])').allInnerTexts()).join('|') === 'الرئيسية|الفرق|الأخبار');
   await A.locator('[data-dock=more]').click();
-  check('«المزيد» lists all 14 admin tabs', (await A.locator('[data-more] .a-more-s').count()) === 14);
+  check('«المزيد» lists all 16 admin tabs', (await A.locator('[data-more] .a-more-s').count()) === 16);
   await A.locator('[data-more] [data-fk=more-people]').click();
   await A.waitForSelector('#ap-people', { timeout: 6000 }).catch(() => {});
   check('a tab from «المزيد» (الأشخاص) opens, and «المزيد» lights up', (await A.locator('#at-people').getAttribute('aria-selected')) === 'true' && await A.locator('[data-dock=more]').evaluate(b => b.classList.contains('on')));
@@ -6554,6 +6737,156 @@ section('who is who (0026): the leader confirms a parent, the admin confirms an 
   check('«تأكدت: 18 فأكثر» lists them for the leaders, and they are told', fake.seekers.get(adl.id).adult_ok === true && fake.notes.some(n => n.user_id === adl.id && n.kind === 'seek_adult_ok'));
   check('the admin console clean (0026)', A.errs.length === 0, A.errs.join('|'));
   await close(A);
+}
+
+section('team links, places, albums and the library (0027)');
+{
+  const fake = new Fake();
+  fake.c27 = true; fake.t17 = true;
+  fake.addUser({ email: 'boss7@t.test', name: 'المشرف العام', role: 'member' }); fake.setAdmin('boss7@t.test');
+  fake.addUser({ email: 'l7@t.test', name: 'قائد النجوم', role: 'leader' });
+  const mem = fake.addUser({ email: 'm7@t.test', name: 'خالد عضو النجوم', role: 'member' });
+  const T7 = fake.seedTeam({ leaderEmail: 'l7@t.test', name: 'النجوم', status: 'approved', members: [{ name: 'خالد عضو النجوم', age: 12, consent: 'received' }, ...Array.from({ length: 4 }, (_, i) => ({ name: `عضو النجوم ${i + 1}`, age: 12, consent: 'received' }))] });
+  fake.teams.forEach(t => { t.waitlist = false; });
+  fake.members.filter(m => m.team_id === T7.id).forEach(m => { m.photo_consent = 'yes'; if (m.full_name === 'خالد عضو النجوم') m.user_id = mem.id; });
+  fake.c27init();
+  fake.places.push({ id: fake.uid(), name: 'ملعب الحي', address: 'شارع المدارس', map_url: 'https://maps.app.goo.gl/Abc123', kind: 'pitch', note: null, active: true });
+  fake.lib.push({ id: fake.uid(), title: 'دليل المسابقة', kind: 'link', url: 'https://example.org/guide', path: null, category: 'للجميع', audience: 'all', note: null, sort: 0, created_at: fake.now() },
+    { id: fake.uid(), title: 'كتاب للأعضاء', kind: 'link', url: 'https://example.org/members', path: null, category: 'للقادة', audience: 'members', note: null, sort: 0, created_at: fake.now() });
+  const txt = async l => (await l.innerText()).replace(/\s+/g, ' ');
+  const until = async (pg, f) => { for (let i = 0; i < 80 && !f(); i++) await pg.waitForTimeout(100); return f(); };
+
+  /* ---- the leader: the team's links, an album ---- */
+  const L = await open(fake, { label: 'c27-leader' });
+  await settle(L); await signInOk(L, 'l7@t.test');
+  const tl = L.locator('[data-team-links]');
+  await tl.locator('[data-fk="tl-instagram"]').waitFor({ timeout: 8000 });
+  await tl.locator('[data-fk="tl-instagram"]').fill('https://chat.whatsapp.com/xyz');
+  await tl.locator('button[type=submit]').click();
+  check('a chat-group link is refused on the page, with the reason', /غير مقبول/.test(await txt(tl)) && !fake.tlinks.get(T7.id));
+  await tl.locator('[data-fk="tl-instagram"]').fill('https://www.instagram.com/alnujoom.team');
+  await tl.locator('[data-fk="tl-website"]').fill('https://alnujoom.example.org/');
+  await tl.locator('button[type=submit]').click();
+  await until(L, () => (fake.tlinks.get(T7.id) || []).length === 2);
+  check('«احفظ الروابط» saves the team\'s pages; the admin is told', (fake.tlinks.get(T7.id) || []).map(l => l.kind).sort().join() === 'instagram,website' && fake.notes.some(n => n.kind === 'team_links'));
+  await tl.locator('[data-team-link="instagram"]').waitFor({ timeout: 8000 });
+  check('the saved links show as buttons that open outside, safely', (await tl.locator('[data-team-link="instagram"]').getAttribute('rel')).includes('noopener') && (await tl.locator('[data-team-link="instagram"]').getAttribute('target')) === '_blank');
+  check('the places card shows «ملعب الحي» with «افتح في الخرائط»', (await L.locator('[data-places] [data-map]').getAttribute('href')) === 'https://maps.app.goo.gl/Abc123');
+  const al = L.locator('[data-albums]');
+  await al.locator('[data-fk="alb-new"]').click();
+  await al.locator('[data-fk="alb-title"]').fill('تدريب الأسبوع الأول');
+  await al.locator('form[aria-label="ألبوم جديد"] button[type=submit]').click();
+  await until(L, () => fake.albums.length === 1);
+  const A1 = fake.albums[0];
+  check('«ألبوم جديد» makes a draft album for the leader\'s team', A1.team_id === T7.id && A1.status === 'draft');
+  await al.locator('[data-album-open]').waitFor({ timeout: 8000 });
+  const png = Buffer.from(await L.evaluate(() => { const c = document.createElement('canvas'); c.width = 900; c.height = 600; const g = c.getContext('2d'); g.fillStyle = '#0a7680'; g.fillRect(0, 0, 900, 600); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
+  await al.locator('[data-fk="alb-file"]').setInputFiles([{ name: 'a.png', mimeType: 'image/png', buffer: png }, { name: 'b.png', mimeType: 'image/png', buffer: png }]);
+  await until(L, () => fake.albPhotos.length === 2);
+  check('«أضف صورًا» uploads several photos at once (shrunk to JPEG) into the album folder', fake.albPhotos.length === 2 && fake.uploads.filter(u => /yanabee-albums/.test(u.path)).every(u => u.jpeg && !u.exif) && fake.albPhotos.every(p => p.path.startsWith(A1.id + '/')));
+  await al.locator('[data-fk="alb-submit"]').waitFor({ timeout: 8000 });
+  await al.locator('[data-fk="alb-submit"]').click();
+  await until(L, () => A1.status === 'pending');
+  check('«أرسل للمراجعة» sends it to the admin', A1.status === 'pending' && fake.notes.some(n => n.kind === 'album_pending'));
+  check('the leader console clean (0027)', L.errs.length === 0, L.errs.join('|'));
+  await close(L);
+
+  /* ---- the admin: publishes, adds to the library, a place, a date at that place ---- */
+  const A = await open(fake, { label: 'c27-admin' });
+  await settle(A); await signInOk(A, 'boss7@t.test');
+  await A.locator('#at-albums').click();
+  await A.locator('[data-alb-pending]').waitFor({ timeout: 8000 });
+  check('the admin\'s «الألبومات» tab shows «بانتظار مراجعتك (1)»', /بانتظار مراجعتك \(1\)/.test(await txt(A.locator('[data-alb-pending]'))));
+  await A.locator(`[data-fk="aalb-o-${A1.id}"]`).click();
+  await A.locator('[data-fk="aalb-pub"]').click();
+  await until(A, () => A1.status === 'published');
+  check('«انشر الألبوم» publishes it; the team is told', A1.status === 'published' && fake.notes.some(n => n.kind === 'album_new' && n.user_id === mem.id));
+  await A.locator('#at-library').click();
+  await A.locator('[data-fk="alib-add"]').click();
+  await A.locator('[data-fk="alib-title"]').fill('تفسير سورة الصف');
+  await A.locator('[data-fk="alib-url"]').fill('https://example.org/tafsir');
+  await A.locator('[data-fk="alib-all"]').check();
+  await A.locator('form[aria-label="إضافة إلى المكتبة"] button[type=submit]').click();
+  await until(A, () => fake.lib.length === 3);
+  check('«أضف كتابًا أو رابطًا» adds a link, for visitors too', fake.lib.some(x => x.title === 'تفسير سورة الصف' && x.audience === 'all'));
+  await A.locator('[data-fk="alib-add"]').click();
+  await A.locator('[data-fk="alib-title"]').fill('كتاب القائد');
+  await A.locator('[data-fk="alib-k-book"]').check();
+  await A.locator('[data-fk="alib-file"]').setInputFiles({ name: 'guide.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%fake\n') });
+  await A.locator('form[aria-label="إضافة إلى المكتبة"] button[type=submit]').click();
+  await until(A, () => fake.lib.length === 4);
+  const bk = fake.lib.find(x => x.kind === 'book');
+  check('a book: the PDF is uploaded to the library and listed', !!bk && fake.libObjs.has(bk.path) && fake.uploads.some(u => /yanabee-library/.test(u.path) && /pdf/.test(u.type)));
+  await A.locator('#at-schedule').click();
+  await A.locator('[data-fk="pl-add"]').click();
+  await A.locator('[data-fk="pl-name"]').fill('مسجد النور');
+  await A.locator('[data-fk="pl-map"]').fill('https://www.google.com/search?q=x');
+  await A.locator('form[aria-label="إضافة مكان"] button[type=submit]').click();
+  check('a map link that is not from a map service is refused', /رابط الخريطة غير مقبول/.test(await txt(A.locator('[data-places-desk]'))) && fake.places.length === 1);
+  await A.locator('[data-fk="pl-map"]').fill('https://maps.apple.com/?q=alnoor');
+  await A.locator('form[aria-label="إضافة مكان"] button[type=submit]').click();
+  await until(A, () => fake.places.length === 2);
+  check('«أضف مكانًا» adds a place with its map link', fake.places.some(p => p.name === 'مسجد النور' && p.map_url === 'https://maps.apple.com/?q=alnoor'));
+  await A.locator('[data-fk="evadd-adm"]').click();
+  const ef = A.locator('.a-evform');
+  await ef.locator('input[name=title]').fill('الجولة الأولى');
+  await ef.locator('input[name=date]').fill(new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10));
+  const pid = fake.places.find(p => p.name === 'ملعب الحي').id;
+  await ef.locator('[data-fk="ev-place"]').selectOption(pid);
+  check('picking a place fills the place field', (await ef.locator('input[name=place]').inputValue()) === 'ملعب الحي');
+  await ef.locator('button[type=submit]').click();
+  await until(A, () => fake.events.length === 1);
+  check('the date is saved with the place from the list', fake.events[0] && fake.events[0].place_id === pid && fake.events[0].place === 'ملعب الحي');
+  await A.locator(`[data-event="${fake.events[0].id}"] [data-map]`).waitFor({ timeout: 8000 });
+  check('the date shows «افتح في الخرائط»', true);
+  await A.locator('#at-tools').click();
+  await A.locator('[data-fk="tg-leaders"]').click();
+  await A.locator('[data-team-links-desk]:not([hidden])').waitFor({ timeout: 8000 });
+  check('«روابط الفرق» in the admin tools lists the team\'s links', /النجوم/.test(await txt(A.locator('[data-team-links-desk]'))) && /instagram\.com\/alnujoom\.team/.test(await txt(A.locator('[data-team-links-desk]'))));
+  check('the admin console clean (0027)', A.errs.length === 0, A.errs.join('|'));
+  await close(A);
+
+  /* ---- a member: the album like a photo app, the library, the team's pages, the map ---- */
+  const M = await open(fake, { label: 'c27-member' });
+  await settle(M); await signInOk(M, 'm7@t.test');
+  const ma = M.locator('[data-albums]');
+  await ma.locator(`[data-fk="alb-o-${A1.id}"]`).waitFor({ timeout: 8000 });
+  check('the member sees the published album, with its cover and count', /تدريب الأسبوع الأول/.test(await txt(ma)) && /2 صورة/.test(await txt(ma)) && (await ma.locator('[data-fk="alb-new"]').count()) === 0);
+  await ma.locator(`[data-fk="alb-o-${A1.id}"]`).click();
+  await ma.locator('[data-fk="alb-p-0"]').waitFor({ timeout: 8000 });
+  check('a viewer gets no add or delete buttons', (await ma.locator('[data-fk="alb-add"], [data-fk="alb-del"], [data-fk^="alb-px-"]').count()) === 0);
+  await ma.locator('[data-fk="alb-p-0"]').click();
+  const lb = M.locator('[data-lightbox]');
+  await lb.waitFor({ timeout: 8000 });
+  check('a photo opens full screen, «1 من 2», focus on «أغلق»', /1 من 2/.test(await txt(lb)) && await M.evaluate(() => document.activeElement && document.activeElement.dataset.fk === 'lb-x'));
+  await M.keyboard.press('ArrowLeft');
+  check('the arrow key moves to the next photo', /2 من 2/.test(await txt(lb)));
+  await M.keyboard.press('Escape');
+  check('Escape closes it and focus returns to the photo', (await lb.count()) === 0 && await M.evaluate(() => document.activeElement && document.activeElement.dataset.fk === 'alb-p-0'));
+  const lib = M.locator('[data-library]');
+  check('the library shows the books and links, by category', /دليل المسابقة/.test(await txt(lib)) && /كتاب للأعضاء/.test(await txt(lib)) && /كتاب القائد/.test(await txt(lib)) && (await lib.locator('[data-fk^="lib-e-"]').count()) === 0);
+  await M.locator('[data-team-links-view]:not([hidden]) [data-team-link="instagram"]').waitFor({ timeout: 8000 });
+  check('«صفحات الفريق» shows the team\'s own links', true);
+  await M.locator('[data-event] [data-map]').first().waitFor({ timeout: 8000 });
+  check('the member\'s dates show «افتح في الخرائط»', (await M.locator('[data-event] [data-map]').first().getAttribute('href')) === 'https://maps.app.goo.gl/Abc123');
+  fake.members.find(m => m.team_id === T7.id && m.full_name === 'عضو النجوم 1').photo_consent = 'no';
+  check('one member says no to photos: the album is hidden from others at once', !fake.albums.filter(a => fake.c27see(a, { uid: mem.id, role: 'member' })).length);
+  check('the member console clean (0027)', M.errs.length === 0, M.errs.join('|'));
+  await close(M);
+
+  /* ---- a visitor ---- */
+  const V = await open(fake, { label: 'c27-visitor', path: 'tournament.html' });
+  await V.locator('[data-yb-teams]:not([hidden])').waitFor({ timeout: 8000 });
+  check('the tournament page shows «صفحات الفرق المشاركة» with the team\'s links', /النجوم/.test(await txt(V.locator('[data-yb-teams]'))) && (await V.locator('[data-yb-teams] a[href="https://www.instagram.com/alnujoom.team"]').count()) === 1);
+  check('…and «أماكن المسابقة» with map links', (await V.locator('[data-yb-places] a[href="https://maps.app.goo.gl/Abc123"]').count()) === 1);
+  check('the tournament page console clean (0027)', V.errs.length === 0, V.errs.join('|'));
+  await close(V);
+  const H = await open(fake, { label: 'c27-home', path: 'index.html' });
+  await H.locator('[data-yb-library]:not([hidden])').waitFor({ timeout: 8000 });
+  const ht = await txt(H.locator('[data-yb-library]'));
+  check('the home page library shows only what the admin made public', /دليل المسابقة/.test(ht) && /تفسير سورة الصف/.test(ht) && !/كتاب للأعضاء/.test(ht) && !/كتاب القائد/.test(ht));
+  check('the home page console clean (0027)', H.errs.length === 0, H.errs.join('|'));
+  await close(H);
 }
 
 section('security round 2: local fonts, a shared device and signing out when idle, reading the privacy notice, easy passwords');

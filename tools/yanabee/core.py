@@ -533,6 +533,25 @@ def news_strip():
             f'<ul class="ybn-l" data-yb-news-list></ul></div></section>')
 
 
+def teams_strip():
+    """«الفرق المشاركة» and «أماكن المسابقة» (migration 0027): js/yb-public.js fills them; hidden until there is something."""
+    return (f'<section class="yb-news yb-pub" data-yb-teams hidden aria-labelledby="ybt-h"><div class="wrap">'
+            f'<h2 class="ybn-h" id="ybt-h">{ic("users")}<span>صفحات الفرق المشاركة</span></h2>'
+            f'<p class="ybp-lead">روابط يضعها قادة الفرق المعتمدة لصفحات فرقهم، وتفتح خارج الموقع.</p>'
+            f'<ul class="ybt-g" data-yb-teams-list></ul></div></section>'
+            f'<section class="yb-news yb-pub" data-yb-places hidden aria-labelledby="ybpl-h"><div class="wrap">'
+            f'<h2 class="ybn-h" id="ybpl-h">{ic("pin")}<span>أماكن المسابقة</span></h2>'
+            f'<ul class="ybt-g" data-yb-places-list></ul></div></section>')
+
+
+def library_strip():
+    """«المكتبة» (migration 0027): the books and links the admin made public; js/yb-public.js fills it."""
+    return (f'<section class="yb-news yb-pub" data-yb-library hidden aria-labelledby="ybl-h"><div class="wrap">'
+            f'<h2 class="ybn-h" id="ybl-h">{ic("book-open")}<span>المكتبة</span></h2>'
+            f'<p class="ybp-lead">كتب وروابط تختارها إدارة المشروع. في حسابك تجد المزيد.</p>'
+            f'<ul class="ybt-g" data-yb-library-list></ul></div></section>')
+
+
 def projects_strip():
     """«من مشاريع الفرق»: accepted work the admin chose to show (js/yb-projects.js fills it; hidden until there is some).
     The lead sentence is the document's own f-apply line."""

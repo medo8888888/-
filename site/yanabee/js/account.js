@@ -128,7 +128,7 @@
 
   /* ------------------------------------------------------------------ app state */
   const S = { seq: 0, uid: null, role: null, expired: false, manualOut: false, recoveryDone: false, stopPoll: null, stopInbox: null, rendered: null, modeSet: null, confirmedShown: false };
-  const clearData = () => { A.teams = []; A.members = []; A.profiles = []; A.state = undefined; A.evm = null; A.res = null; A.proj = null; A.ann = null; A.chat = null; A.judge = null; O.res = null; O.proj = null; A.today = null; O.evm = null; O.chat = null; O.tiles = null; A.home = null; A.todayH = null; A.fxTab = null; L.chat = null; L.team = null; L.members = []; L.style = null; A.stats = null; };
+  const clearData = () => { A.teams = []; A.members = []; A.profiles = []; A.state = undefined; A.evm = null; A.res = null; A.proj = null; A.ann = null; A.chat = null; A.judge = null; O.res = null; O.proj = null; A.today = null; O.evm = null; O.chat = null; O.tiles = null; A.home = null; A.todayH = null; A.fxTab = null; L.chat = null; L.team = null; L.members = []; L.style = null; A.stats = null; A.alb = null; A.lib = null; A.pld = null; A.tld = null; L.links = null; };
 
   function mount(node, focus) {
     put(root, node);
@@ -2071,7 +2071,7 @@
       });
     }
     // three groups instead of one long page: what the admin does every week, around the matches, and with the leaders
-    const groups = [['week', 'هذا الأسبوع', [th, aw, weekReportCard()]], ['matches', 'المباريات', [qualifiedDesk(), appealsDesk(false), matchStaffDesk(), incidentsDesk()]], ['leaders', 'القادة', [tk, leadReviewDesk(), leadMeetDesk()]], ['impact', 'الأثر', [impactReportCard(), attendBoardCard(), surveyDesk()]], ['privacy', 'الخصوصية', [linkRequestsCard('alr', true), adultsDesk(), privacyDesk(false), photoConsentDesk()]],
+    const groups = [['week', 'هذا الأسبوع', [th, aw, weekReportCard()]], ['matches', 'المباريات', [qualifiedDesk(), appealsDesk(false), matchStaffDesk(), incidentsDesk()]], ['leaders', 'القادة', [tk, leadReviewDesk(), leadMeetDesk(), teamLinksDesk()]], ['impact', 'الأثر', [impactReportCard(), attendBoardCard(), surveyDesk()]], ['privacy', 'الخصوصية', [linkRequestsCard('alr', true), adultsDesk(), privacyDesk(false), photoConsentDesk()]],
       ['closing', 'الختام', [honoursDesk(), ceremonyCard(), certCard(true), teamReportCard(null, A.teams.filter(t => t.status === 'approved' && !t.waitlist).map(t => ({ id: t.id, name: t.name })))]]];
     const boxes = groups.map(g => h('div', { class: 'a-home', 'data-tools-group': g[0], hidden: g[0] !== (A.toolsGroup || 'week') }, g[2]));
     const tabs = groups.map(g => h('button', { type: 'button', class: 'a-deed-c', 'aria-pressed': String(g[0] === (A.toolsGroup || 'week')), 'data-fk': 'tg-' + g[0], onclick: () => {
@@ -4033,6 +4033,11 @@
     if (n.kind === 'link_confirmed') return `أكّد قائد ${team} أنك ولي الأمر، فصرت تتابع ابنك أو ابنتك من حسابك.`;
     if (n.kind === 'link_declined') return `لم يؤكّد قائد ${team} طلب المتابعة. إن كنت ولي الأمر فتواصل معه مباشرة.`;
     if (n.kind === 'seek_adult') return `${d.first_name || 'لاعب'} قال إنه 18 فأكثر في «أبحث عن فريق». تأكّد من ذلك في «أدوات الإدارة» ← الخصوصية.`;
+    if (n.kind === 'team_links') return `غيّر قائد ${d.team || 'فريق'} روابط الفريق. راجعها في صفحة البطولة، وامسح أي رابط غير مناسب من «أدوات الإدارة».`;
+    if (n.kind === 'album_pending') return `ألبوم بانتظار مراجعتك: «${d.title || ''}»${d.team ? ' من ' + d.team : ''}.`;
+    if (n.kind === 'album_new') return `ألبوم صور جديد: «${d.title || ''}»${d.team ? ' · ' + d.team : ''}. تجده في «الألبومات».`;
+    if (n.kind === 'album_returned') return `أعادت الإدارة ألبوم «${d.title || ''}»: ${d.note || ''}`.trim();
+    if (n.kind === 'album_published') return `نُشر ألبوم «${d.title || ''}» بعد مراجعة الإدارة.`;
     if (n.kind === 'seek_adult_ok') return 'أكّدت الإدارة أنك 18 فأكثر، فصرت ظاهرًا لقادة الفرق.';
     if (n.kind === 'seek_adult_no') return 'لم تؤكّد الإدارة أنك 18 فأكثر، فتوقّف ظهورك للقادة. اختر فئتك العمرية واطلب موافقة وليّ أمرك.';
     if (n.kind === 'qualified_announced') return `أعلنت الإدارة الفرق المتأهلة إلى الدور النهائي: ${(Array.isArray(d.names) ? d.names : []).join('، ')}.`;
@@ -4169,7 +4174,7 @@
     async function load() {
       const filter = comps.length === 1 ? { competition: 'eq.' + comps[0] } : { competition: 'in.(' + comps.join(',') + ')' };
       const [e, a] = await Promise.all([read('yb_events', { select: EV_SELECT, filter, order: 'starts_at.asc' }),
-        read('yb_attendance', { select: 'event_id,team_id,rsvp,presence,late_minutes' })]);
+        read('yb_attendance', { select: 'event_id,team_id,rsvp,presence,late_minutes' }), placesLoad()]);
       if (!e.ok) { M.err = YB.errorText(e.error); M.loaded = true; return; }
       M.err = ''; M.events = e.data || []; M.att = a.ok ? (a.data || []) : []; M.loaded = true;
     }
@@ -4183,6 +4188,12 @@
       const date = field({ label: 'التاريخ', name: 'date', type: 'date', required: true, value: p.date, dir: 'ltr' });
       const time = field({ label: 'الساعة', name: 'time', type: 'time', required: true, value: p.time, dir: 'ltr' });
       const place = field({ label: 'المكان', name: 'place', max: 80, value: ev && ev.place ? ev.place : '' });
+      // a place from the list (0027): its name goes into the date, and everyone gets the map link
+      const plist = (PL.list || []).filter(x => x.active !== false);
+      const psel = plist.length ? h('select', { id: id + 'p', class: 'a-select', 'data-fk': 'ev-place' }, h('option', { value: '', text: 'مكان آخر (اكتبه في الحقل)' }),
+        plist.map(x => h('option', { value: x.id, selected: !!(ev && ev.place === x.name), text: x.name }))) : null;
+      if (psel) psel.addEventListener('change', () => { const x = plist.find(y => y.id === psel.value); if (x) place.input.value = x.name; });
+      const pselBox = psel ? h('label', { class: 'a-f', for: id + 'p' }, h('span', { class: 'a-l', text: 'اختر من أماكن المسابقة' }), psel) : null;
       const cat = field({ label: 'الفئة (اختيارية)', name: 'category', max: 40, value: ev && ev.category ? ev.category : '', hint: 'مثل: المجموعة أ، الفئة العمرية، الدور الأول.' });
       const note = field({ label: 'ملاحظة (اختيارية)', name: 'note', max: 300, value: ev && ev.note ? ev.note : '' });
       const chosen = new Set(ev ? ev.team_ids || [] : []);
@@ -4195,7 +4206,7 @@
         h('div', { class: 'a-grid2' },
           comps.length > 1 ? h('label', { class: 'a-f', for: id + 'c' }, h('span', { class: 'a-l', text: 'المسابقة' }), comp) : null,
           h('label', { class: 'a-f', for: id + 'k' }, h('span', { class: 'a-l', text: 'النوع' }), kind)),
-        title, h('div', { class: 'a-grid2' }, date, time), place, cat, tbox, note,
+        title, h('div', { class: 'a-grid2' }, date, time), pselBox, place, cat, tbox, note,
         h('div', { class: 'a-actions' }, submitBtn(ev ? 'حفظ التعديل' : 'أضف الموعد', 'check'),
           h('button', { type: 'button', class: 'a-link', text: 'إلغاء', onclick: () => { M.editing = null; paint(); } })));
       bind(f, async () => {
@@ -4207,6 +4218,7 @@
         const row = { competition: comps.length > 1 ? comp.value : comps[0], kind: kind.value, title: t, starts_at: at.toISOString(),
           place: place.input.value.trim() || null, category: cat.input.value.trim() || null, note: note.input.value.trim() || null,
           team_ids: [...tbox.querySelectorAll('input:checked')].map(x => x.value) };
+        if (PL.list) { const x = psel && plist.find(y => y.id === psel.value); row.place_id = x && row.place === x.name ? x.id : null; }
         showErr(f, '');
         const r = ev ? await YB.update('yb_events', { id: 'eq.' + ev.id }, row, { returning: true }) : await YB.insert('yb_events', row, { returning: true });
         if (!wrote(r)) { if (sessionLost(r)) return; return showErr(f, errMsg(r), title.input); }
@@ -4254,7 +4266,7 @@
       const teamsTxt = (ev.team_ids || []).length ? ev.team_ids.map(tname).join(' · ') : 'كل الفرق المعتمدة';
       return h('li', { class: 'a-ev' + (ev.status === 'cancelled' ? ' is-cancelled' : ''), 'data-event': ev.id },
         h('div', { class: 'a-ev-h' }, h('b', { text: ev.title }), evChip(ev.status)),
-        h('p', { class: 'a-ev-m', text: [fmtWhen(ev.starts_at), ev.place].filter(Boolean).join(' · ') }),
+        h('p', { class: 'a-ev-m', text: [fmtWhen(ev.starts_at), ev.place].filter(Boolean).join(' · ') }), evMap(ev),
         h('p', { class: 'a-ev-m', text: [KINDS[ev.kind], COMPS[ev.competition], ev.category, teamsTxt].filter(Boolean).join(' · ') }),
         ev.note ? h('p', { class: 'a-hint', text: ev.note }) : null,
         M.editing === ev.id ? form(ev) : h('div', { class: 'a-actions' }, acts),
@@ -4282,7 +4294,7 @@
     const el = h('section', { class: 'a-card a-dates', 'aria-label': 'المواعيد القادمة' });
     async function paint(msg, focusKey) {
       const [e, a] = await Promise.all([read('yb_events', { select: EV_SELECT, order: 'starts_at.asc' }),
-        canRsvp ? read('yb_attendance', { select: 'event_id,team_id,rsvp', filter: { team_id: 'eq.' + teamId } }) : Promise.resolve({ ok: true, data: [] })]);
+        canRsvp ? read('yb_attendance', { select: 'event_id,team_id,rsvp', filter: { team_id: 'eq.' + teamId } }) : Promise.resolve({ ok: true, data: [] }), placesLoad()]);
       if (!e.ok) { el.hidden = true; return; } // no schedule on this backend yet
       el.hidden = false;
       const mine = (e.data || []).filter(ev => !isPast(ev) && ((ev.team_ids || []).indexOf(teamId) >= 0 || ((ev.team_ids || []).length === 0 && teamStatus === 'approved')));
@@ -4302,7 +4314,7 @@
         }
         return h('li', { class: 'a-ev' + (ev.status === 'cancelled' ? ' is-cancelled' : ''), 'data-event': ev.id },
           h('div', { class: 'a-ev-h' }, h('b', { text: ev.title }), evChip(ev.status)),
-          h('p', { class: 'a-ev-m', text: [fmtWhen(ev.starts_at), ev.place].filter(Boolean).join(' · ') }),
+          h('p', { class: 'a-ev-m', text: [fmtWhen(ev.starts_at), ev.place].filter(Boolean).join(' · ') }), evMap(ev),
           h('p', { class: 'a-ev-m', text: [KINDS[ev.kind], COMPS[ev.competition], ev.category].filter(Boolean).join(' · ') }),
           ev.note ? h('p', { class: 'a-hint', text: ev.note }) : null, acts);
       });
@@ -4437,7 +4449,7 @@
         h('b', { text: String(n) }), h('span', { text: label })))));
   }
   function adminTabs() {
-    const defs = [['home', 'الرئيسية', 'home'], ['plan', 'الخطة والمؤشرات', 'route'], ['tools', 'أدوات الإدارة', 'grid'], ['teams', 'الفرق', 'users'], ['stats', 'الإحصاءات', 'chart'], ['feed', 'الأخبار', 'megaphone'], ['people', 'الأشخاص', 'user'], ['schedule', 'الجدول', 'calendar'], ['results', 'النتائج', 'flag'], ['projects', 'المشاريع', 'image'], ['comms', 'التواصل', 'bell'], ['judging', 'التحكيم', 'scale'], ['tour', 'لوحة البطولة', 'trophy'], ['export', 'تصدير', 'file-text']];
+    const defs = [['home', 'الرئيسية', 'home'], ['plan', 'الخطة والمؤشرات', 'route'], ['tools', 'أدوات الإدارة', 'grid'], ['teams', 'الفرق', 'users'], ['stats', 'الإحصاءات', 'chart'], ['feed', 'الأخبار', 'megaphone'], ['albums', 'الألبومات', 'image'], ['library', 'المكتبة', 'book-open'], ['people', 'الأشخاص', 'user'], ['schedule', 'الجدول', 'calendar'], ['results', 'النتائج', 'flag'], ['projects', 'المشاريع', 'image'], ['comms', 'التواصل', 'bell'], ['judging', 'التحكيم', 'scale'], ['tour', 'لوحة البطولة', 'trophy'], ['export', 'تصدير', 'file-text']];
     const list = h('div', { role: 'tablist', 'aria-label': 'أقسام الإدارة', class: 'a-tabs a-tabs-4 a-tabs-5 a-tabs-6 a-tabs-7 a-tabs-8 a-tabs-9 a-tabs-11' });
     const els = defs.map(([k, label, ic], i) => {
       const on = A.tab === k;
@@ -4463,6 +4475,11 @@
     else if (A.tab === 'teams') drawAdminTeams(panel);
     else if (A.tab === 'stats') drawAdminStats(panel);
     else if (A.tab === 'feed') { if (!S.feed) { S.feed = feedDesk('feed'); S.feed.start(); } panel.append(S.feed.el); }
+    else if (A.tab === 'albums') {
+      if (!A.alb) { A.alb = albumsDesk('aalb', { admin: true, canCreate: true, teams: () => A.teams.filter(t => t.status === 'approved' && !t.waitlist).map(t => ({ id: t.id, name: t.name })) }); A.alb.start(); }
+      panel.append(A.alb.el);
+    }
+    else if (A.tab === 'library') { if (!A.lib) { A.lib = libraryDesk('alib', true); A.lib.start(); } panel.append(A.lib.el); }
     else if (A.tab === 'people') drawAdminPeople(panel);
     else if (A.tab === 'tour') drawAdminTour(panel);
     else if (A.tab === 'results') {
@@ -4485,7 +4502,8 @@
     }
     else if (A.tab === 'schedule') {
       if (!A.evm) A.evm = eventManager(Object.keys(COMPS), () => A.teams.map(t => ({ id: t.id, name: t.name })), 'adm');
-      panel.append(A.evm.el);
+      if (!A.pld) A.pld = placesDesk();
+      panel.append(A.pld, A.evm.el);
     }
     else drawAdminExport(panel);
     if (S.sh) put(S.sh.nav, adminTabs());
@@ -5044,10 +5062,11 @@
         (O.hfd = O.comps.some(k => k === 'hifz' || k === 'fahm') ? hifzDeskCard({ teams: O.pub, canSchedule: () => goSec('dates'), roles: (O.roles || []).reduce((m, r) => { const x = m[r.team_id] || (m[r.team_id] = {}); if ((r.roles || []).includes('reciter')) x.reciter = r.full_name; if ((r.roles || []).includes('reserve')) x.reserve = r.full_name; return m; }, {}) }) : null),
         O.comps.includes('football') ? matchStaffDesk() : null, O.comps.includes('football') ? incidentsDesk() : null, activityCard(), comps, (O.pulse = pulseCard()), announceFeed()] },
       feedGroup(),
+      albumsGroup({}), libraryGroup(),
       { key: 'review', label: 'طلبات التسجيل', icon: 'users', one: true, nodes: [O.comps.includes('registration') ? reviewQueue() : null, O.roles ? roleListCard() : null] },
       { key: 'results', label: 'النتائج', icon: 'flag', one: true, nodes: [games.length ? O.res.el : null] },
       { key: 'projects', label: 'المشاريع', icon: 'image', one: true, nodes: [O.proj ? O.proj.el : null] },
-      { key: 'dates', label: 'المواعيد', icon: 'calendar', one: true, nodes: [O.evm ? O.evm.el : null] },
+      { key: 'dates', label: 'المواعيد', icon: 'calendar', one: true, nodes: [O.evm ? O.evm.el : null, placesCard()] },
       { key: 'room', label: 'غرفة القادة', icon: 'bell', one: true, nodes: [O.chat.el] }]);
     if (O.today) O.today.start();
     O.pulse.start(); if (O.fbd) O.fbd.start(); if (O.chd) O.chd.start(); if (O.hfd) O.hfd.start();
@@ -6319,14 +6338,16 @@
     dashLayout([
       { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [L.hero, (L.boxes.mday = matchDayCard(t.team_id, t.team_name, 'leader')), (L.boxes.next = nextCard(leaderNext())), linkRequestsCard('llr', false), leaderTiles(t), myHonoursCard(), L.boxes.top, L.boxes.check, L.staff, L.run, L.opp, matchStaffCard(t.team_id), L.chs, L.hft, awardsCard(t.team_id), L.badges, L.cal, scoresCard(), L.pulse, announceFeed()] },
       feedGroup(),
-      { key: 'matches', label: 'المباريات والمواعيد', icon: 'trophy', one: true, nodes: [L.dates, L.sched.node, L.boxes.marks, appealCard(t.team_id)] },
-      { key: 'team', label: 'الفريق', icon: 'users', nodes: [L.boxes.roster, L.boxes.roles, L.boxes.code, (L.style || (L.style = teamStyleCard(t), L.style.start(), L.style)).el, L.printBox] },
+      albumsGroup({ canCreate: true, teamId: t.team_id }),
+      { key: 'matches', label: 'المباريات والمواعيد', icon: 'trophy', one: true, nodes: [L.dates, L.sched.node, L.boxes.marks, placesCard(), appealCard(t.team_id)] },
+      { key: 'team', label: 'الفريق', icon: 'users', nodes: [L.boxes.roster, L.boxes.roles, L.boxes.code, (L.style || (L.style = teamStyleCard(t), L.style.start(), L.style)).el, (L.links || (L.links = teamLinksCard(t), L.links.start(), L.links)).el, L.printBox] },
       { key: 'projects', label: 'المشاريع والمبادرات', icon: 'image', one: true, nodes: [L.subs.el] },
       { key: 'lead', label: 'قيادتي', icon: 'flag', nodes: [themeCard(), adminTasksCard(t.team_id), L.mf, L.att, L.tmsg, notebookCard(t.team_id), L.lw, pactCard(t.team_id), L.init, L.sum, raceCard(t.team_id), certCard(false), teamReportCard(t.team_id),
         h('details', { class: 'a-card a-fold', 'data-lead-more': '', open: !!mine.get().meet }, h('summary', { 'data-fk': 'lead-more', text: 'أدوات اللقاء والورشة (مؤقّت اللقاء الأسبوعي، وأنشطة «الفعل لا القول»)' }), h('div', { class: 'a-fold-b' }, meetingCard(), workshopCard()))] },
       { key: 'players', label: 'لاعبون يبحثون عن فريق', icon: 'users', one: true, nodes: [poolCard('pool')] },
       { key: 'room', label: 'غرفة القادة', icon: 'bell', one: true, nodes: [L.chat.el] },
-      { key: 'guide', label: 'المسابقة والنقاط', icon: 'route', nodes: [journeyCard(), (L.points = pointsCard()), honorsCard(), toolsCard(true)] }]);
+      { key: 'guide', label: 'المسابقة والنقاط', icon: 'route', nodes: [journeyCard(), (L.points = pointsCard()), honorsCard(), toolsCard(true)] },
+      libraryGroup()]);
     L.subs.start();
     L.boxes.mday.start();
     L.hero.start(); L.staff.start(); L.run.start(); L.badges.start(); L.pulse.start(); L.points.start(); L.init.start(); L.sum.start(); L.opp.start(); L.cal.start(); L.chs.start(); L.hft.start();
@@ -6713,9 +6734,11 @@
       { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [mHero, mday, nextCard(memberNext(row, ro.ok ? me : null)), ...(() => { const sc = startCard(); return [sc, myWeekCard(() => !sc.hidden)]; })(), memberTiles(row), mv[2], mStaff, mRun, mOpp, matchStaffCard(row.team_id), mChs, mHft, awardsCard(row.team_id), mBadges, mCal, mv[1], mPulse, mv[0], mv[4]] },
       { key: 'journey', label: 'رحلتي', icon: 'route', nodes: [themeCard(), journeyCard(), pledgeCard(), deedCard(), surahCard(), myMilestonesCard(), myHonoursCard(), attendMineCard(), teamBoardCard(row.team_id), raceCard(row.team_id), mPoints, honorsCard(), certCard(false), toolsCard(false)] },
       feedGroup(),
-      { key: 'matches', label: 'المباريات والمواعيد', icon: 'trophy', one: true, nodes: [mv[5], mv[7]] },
-      { key: 'team', label: 'الفريق', icon: 'users', nodes: [mv[3], seekCard('seek')] },
-      { key: 'projects', label: 'المشاريع والمبادرات', icon: 'image', one: true, nodes: [mv[6]] }]);
+      albumsGroup({}),
+      { key: 'matches', label: 'المباريات والمواعيد', icon: 'trophy', one: true, nodes: [mv[5], mv[7], placesCard()] },
+      { key: 'team', label: 'الفريق', icon: 'users', nodes: [mv[3], teamLinksView(row.team_id), seekCard('seek')] },
+      { key: 'projects', label: 'المشاريع والمبادرات', icon: 'image', one: true, nodes: [mv[6]] },
+      libraryGroup()]);
     startSchedule([box]);
     mday.start();
     [mHero, mStaff, mRun, mBadges, mPulse, mPoints, mOpp, mChs, mHft, mCal].forEach(x => x.start());
@@ -6755,17 +6778,19 @@
       seen[k.team_id] = 1;
       const b = scheduleBox({ id: k.team_id, name: k.team_name });
       boxes.push(b);
-      games.push(teamDates(k.team_id, k.team_status, false), k.team_status === 'approved' ? teamSubsView(k.team_id, k.team_name) : null, b.node);
+      games.push(teamDates(k.team_id, k.team_status, false), k.team_status === 'approved' ? teamSubsView(k.team_id, k.team_name) : null, b.node, teamLinksView(k.team_id));
     });
     const link = h('section', { class: 'a-card' }, h('h3', {}, icon('user-check'), h('span', { text: kids.length ? 'اربط ابنًا أو ابنة آخر' : 'اربط ابنك أو ابنتك' })),
       h('p', { class: 'a-lead', text: 'اطلب من قائد الفريق رمز الفريق، واكتب اسم الطفل كما كتبه في القائمة.' }), joinForm('parent'));
     dashLayout([
       { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: home },
       feedGroup(),
+      albumsGroup({}),
       { key: 'judge', label: 'التحكيم', icon: 'scale', one: true, nodes: [jd.el] },
-      { key: 'matches', label: 'المباريات والمشاريع', icon: 'trophy', one: true, nodes: games },
+      { key: 'matches', label: 'المباريات والمشاريع', icon: 'trophy', one: true, nodes: games.concat([placesCard()]) },
       { key: 'link', label: 'ربط ابن أو ابنة', icon: 'user-check', nodes: [link, guardianSeekCard('gseek')] },
-      { key: 'guide', label: 'المسابقة والنقاط', icon: 'route', nodes: [journeyCard(), pPoints, honorsCard(), kids.length ? certCard(false) : null, toolsCard(false)] }]);
+      { key: 'guide', label: 'المسابقة والنقاط', icon: 'route', nodes: [journeyCard(), pPoints, honorsCard(), kids.length ? certCard(false) : null, toolsCard(false)] },
+      libraryGroup()]);
     startSchedule(boxes);
     if (mday) mday.start();
     [pHero, pPulse, pPoints, ...pExtra].forEach(x => x.start());
@@ -7371,6 +7396,529 @@
     return { key: 'feed', label: 'الأخبار', icon: 'megaphone', one: true, nodes: [S.feed.el] };
   }
 
+  /* ------------------------------------------------------------------ 0027: a team's links, places, albums, the library */
+  const LINK_KINDS = [['instagram', 'إنستغرام', 'https://www.instagram.com/…'], ['youtube', 'يوتيوب', 'https://www.youtube.com/@…'], ['x', 'إكس', 'https://x.com/…'],
+    ['tiktok', 'تيك توك', 'https://www.tiktok.com/@…'], ['facebook', 'فيسبوك', 'https://www.facebook.com/…'], ['snapchat', 'سناب شات', 'https://www.snapchat.com/add/…'],
+    ['website', 'موقع الفريق', 'https://…']];
+  const LINK_NAME = Object.fromEntries(LINK_KINDS.map(k => [k[0], k[1]]));
+  const LINK_HOSTS = { instagram: ['instagram.com', 'www.instagram.com'], youtube: ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'],
+    x: ['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com'], tiktok: ['tiktok.com', 'www.tiktok.com', 'vm.tiktok.com'],
+    facebook: ['facebook.com', 'www.facebook.com', 'm.facebook.com', 'fb.com'], snapchat: ['snapchat.com', 'www.snapchat.com'] };
+  const SAFE_URL = /^https:\/\/[A-Za-z0-9.-]+(\/[A-Za-z0-9._~!$&()*+,;=:@%/?#-]*)?$/;
+  const CHAT_HOST = /(^|\.)(wa\.me|t\.me|telegram\.me|telegram\.org|discord\.gg|whatsapp\.com)$/i;
+  // the same rules as the server (yb_link_url_ok): https, a known host for the kind, no chat invites
+  function linkOk(kind, u) {
+    if (!SAFE_URL.test(u) || u.length < 12 || u.length > 200) return false;
+    const host = u.slice(8).split(/[/?#]/)[0].toLowerCase(), rest = u.slice(8 + host.length);
+    if (CHAT_HOST.test(host) || /^[0-9.]+$/.test(host) || !host.includes('.') || /\.\.|^\.|\.$/.test(host)) return false;
+    if (kind === 'website') return true;
+    return rest.length >= 2 && (LINK_HOSTS[kind] || []).includes(host);
+  }
+  // only links that still pass the rules are drawn as links
+  const safeHref = u => (typeof u === 'string' && SAFE_URL.test(u) ? u : null);
+  function linkChips(links) {
+    const ok = (links || []).filter(l => LINK_NAME[l.kind] && safeHref(l.url));
+    if (!ok.length) return null;
+    return h('ul', { class: 'a-tlinks', 'aria-label': 'روابط الفريق' }, ok.map(l => h('li', {},
+      h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer nofollow ugc', class: 'a-tlink k-' + l.kind, 'data-team-link': l.kind },
+        icon(l.kind === 'website' ? 'share' : 'arrow-left'), h('span', { text: LINK_NAME[l.kind] })))));
+  }
+  // member / parent: the team's own pages (nothing shows when there are none)
+  function teamLinksView(teamId) {
+    const el = h('section', { class: 'a-card a-tlinks-c', hidden: true, 'data-team-links-view': teamId });
+    Promise.resolve(YB.rpc('yb_team_links_get', { team_id: teamId })).then(r => {
+      const chips = r && r.ok ? linkChips(r.data) : null;
+      if (!chips) return;
+      put(el, h('h3', {}, icon('share'), h('span', { text: 'صفحات الفريق' })), chips,
+        h('p', { class: 'a-hint', text: 'روابط وضعها قائد الفريق، تفتح خارج الموقع.' }));
+      el.hidden = false;
+    }).catch(() => {});
+    return el;
+  }
+  // the leader (or the admin) sets the team's links
+  function teamLinksCard(team) {
+    const tid = team.team_id || team.id;
+    const el = h('section', { class: 'a-card a-tlinks-e', 'aria-labelledby': 'tle-h-' + tid, 'data-team-links': '' });
+    const msg = h('p', { class: 'a-hint', role: 'status' });
+    let cur = [];
+    function paint() {
+      const ins = LINK_KINDS.map(([k, label, ph]) => {
+        const old = cur.find(l => l.kind === k);
+        return [k, field({ label, name: 'tl-' + k, type: 'url', dir: 'ltr', max: 200, placeholder: ph, value: old ? old.url : '' })];
+      });
+      ins.forEach(([k, f]) => f.input.setAttribute('data-fk', 'tl-' + k));
+      const f = h('form', { class: 'a-form a-tlform', 'aria-label': 'روابط الفريق' },
+        h('div', { class: 'a-grid2' }, ins.map(x => x[1])), msg,
+        h('div', { class: 'a-actions' }, submitBtn('احفظ الروابط', 'check')));
+      bind(f, async () => {
+        const links = {};
+        for (const [k, fi] of ins) {
+          const v = fi.input.value.trim(), had = cur.find(l => l.kind === k);
+          if (!v) { if (had) links[k] = ''; continue; }
+          if (!linkOk(k, v)) return showErr(f, `رابط «${LINK_NAME[k]}» غير مقبول: الصق رابط https لصفحة الفريق على ${LINK_NAME[k]}. روابط المجموعات (واتساب وتيليجرام) وأرقام الهواتف غير مسموحة.`, fi.input);
+          if (!had || had.url !== v) links[k] = v;
+        }
+        showErr(f, '');
+        if (!Object.keys(links).length) { msg.textContent = 'لا تغيير لحفظه.'; return; }
+        const r = await YB.rpc('yb_team_links_set', { team_id: tid, links });
+        if (!r.ok || !r.data || !r.data.ok) {
+          if (r && sessionLost(r)) return;
+          const k = r.data && r.data.kind;
+          return showErr(f, r.data && r.data.error === 'bad_link' && LINK_NAME[k] ? `رابط «${LINK_NAME[k]}» غير مقبول.` : errMsg(r.ok ? { error: r.data && r.data.error } : r));
+        }
+        cur = r.data.links || [];
+        paint();
+        msg.textContent = 'حُفظت الروابط. تظهر في بطاقة الفريق، وفي صفحة البطولة بعد اعتماد الفريق.'; say(msg.textContent);
+      });
+      put(el, h('h3', { id: 'tle-h-' + tid }, icon('share'), h('span', { text: 'روابط الفريق' })),
+        h('p', { class: 'a-lead', text: 'ضع صفحات فريقك على المنصات (إنستغرام، يوتيوب…) أو موقعه. لا تضع رقم هاتف ولا رابط مجموعة محادثة، ولا صورًا لأطفال لم يوافق أولياؤهم.' }),
+        linkChips(cur), f);
+    }
+    async function start() {
+      put(el, h('h3', { id: 'tle-h-' + tid }, icon('share'), h('span', { text: 'روابط الفريق' })), skeleton());
+      const r = await YB.rpc('yb_team_links_get', { team_id: tid });
+      if (!r.ok) { put(el); el.hidden = true; return; }   // this backend has no team links yet
+      cur = Array.isArray(r.data) ? r.data : [];
+      paint();
+    }
+    return { el, start };
+  }
+
+  // places (0027): read once, used by the date forms and next to every place name
+  const PL = { list: null, p: null };
+  const PLACE_KIND = { pitch: 'ملعب', mosque: 'مسجد', hall: 'قاعة', school: 'مدرسة', other: 'مكان' };
+  const MAP_URL = /^https:\/\/(www\.google\.com\/maps|maps\.google\.com|goo\.gl|maps\.app\.goo\.gl|maps\.apple\.com|(www\.|ul\.)?waze\.com|(www\.)?openstreetmap\.org|osm\.org)[/?#]/i;
+  const safeMap = u => (typeof u === 'string' && SAFE_URL.test(u) && MAP_URL.test(u) ? u : null);
+  function placesLoad(force) {
+    if (force || !PL.p) PL.p = Promise.resolve(YB.rpc('yb_places_list', {})).then(r => { PL.list = r && r.ok && Array.isArray(r.data) ? r.data : null; return PL.list; }).catch(() => { PL.list = null; return null; });
+    return PL.p;
+  }
+  const placeByName = name => (PL.list || []).find(p => p.name === name) || null;
+  function mapLink(name, fk) {
+    const p = name ? placeByName(name) : null, u = p && safeMap(p.map_url);
+    return u ? h('a', { class: 'a-map-l', href: u, target: '_blank', rel: 'noopener noreferrer', 'data-map': p.id, 'data-fk': fk || null },
+      icon('map'), h('span', { text: 'افتح في الخرائط' }), h('span', { class: 'a-sr', text: ': ' + p.name })) : null;
+  }
+  const evMap = ev => { const a = ev && ev.place ? mapLink(ev.place) : null; return a ? h('p', { class: 'a-ev-map' }, a) : null; };
+  // everybody: the competition's places
+  function placesCard() {
+    const el = h('section', { class: 'a-card a-places', hidden: true, 'aria-labelledby': 'pl-h', 'data-places': '' });
+    placesLoad().then(list => {
+      const act = (list || []).filter(p => p.active !== false);
+      if (!act.length) return;
+      put(el, h('h3', { id: 'pl-h' }, icon('pin'), h('span', { text: 'أماكن المسابقة' })),
+        h('ul', { class: 'a-pl-l' }, act.map(p => h('li', { class: 'a-pl', 'data-place': p.id },
+          h('div', { class: 'a-pl-h' }, h('b', { text: p.name }), chip(PLACE_KIND[p.kind] || 'مكان', 'muted')),
+          p.address ? h('p', { class: 'a-ev-m', text: p.address }) : null, p.note ? h('p', { class: 'a-hint', text: p.note }) : null, mapLink(p.name, 'plm-' + p.id)))));
+      el.hidden = false;
+    });
+    return el;
+  }
+  // the admin: add, edit and hide places
+  function placesDesk() {
+    const el = h('section', { class: 'a-card a-places-d', 'aria-labelledby': 'pld-h', 'data-places-desk': '' });
+    const D = { editing: null };
+    const head = () => [h('h3', { id: 'pld-h' }, icon('pin'), h('span', { text: 'أماكن المسابقة' })),
+      h('p', { class: 'a-lead', text: 'أضف الملاعب والمساجد والقاعات مرة واحدة مع رابط الخريطة، ثم اختر المكان عند إضافة موعد. يظهر للجميع زر «افتح في الخرائط».' })];
+    function form(p) {
+      const nm = field({ label: 'اسم المكان', name: 'pl-name', required: true, max: 60, value: p ? p.name : '' });
+      const ad = field({ label: 'العنوان (اختياري)', name: 'pl-address', max: 160, value: p && p.address ? p.address : '' });
+      const mu = field({ label: 'رابط الخريطة (اختياري)', name: 'pl-map', type: 'url', dir: 'ltr', max: 300, value: p && p.map_url ? p.map_url : '',
+        hint: 'من خرائط Google («مشاركة» ثم «نسخ الرابط») أو Apple أو Waze أو OpenStreetMap.' });
+      const nt = field({ label: 'ملاحظة (اختيارية)', name: 'pl-note', max: 200, value: p && p.note ? p.note : '', hint: 'مثل: المدخل من الباب الشرقي، مواقف السيارات خلف المسجد.' });
+      const kid = uid('plk');
+      const kd = h('select', { id: kid, class: 'a-select', 'data-fk': 'pl-kind' }, Object.keys(PLACE_KIND).map(k => h('option', { value: k, selected: p ? p.kind === k : k === 'pitch', text: PLACE_KIND[k] })));
+      [nm, ad, mu, nt].forEach((x, i) => x.input.setAttribute('data-fk', ['pl-name', 'pl-address', 'pl-map', 'pl-note'][i]));
+      const f = h('form', { class: 'a-form a-plform', 'aria-label': p ? 'تعديل المكان' : 'إضافة مكان' }, nm,
+        h('label', { class: 'a-f', for: kid }, h('span', { class: 'a-l', text: 'النوع' }), kd), ad, mu, nt,
+        h('div', { class: 'a-actions' }, submitBtn(p ? 'احفظ المكان' : 'أضف المكان', 'check'), h('button', { type: 'button', class: 'a-link', text: 'إلغاء', onclick: () => { D.editing = null; paint(); } })));
+      bind(f, async () => {
+        const name = nm.input.value.replace(/\s+/g, ' ').trim(), map = mu.input.value.trim();
+        if (name.length < 2) return showErr(f, 'اكتب اسم المكان (حرفان على الأقل).', nm.input);
+        if (map && !safeMap(map)) return showErr(f, 'رابط الخريطة غير مقبول: الصق رابط https من خرائط Google أو Apple أو Waze أو OpenStreetMap.', mu.input);
+        const r = await YB.rpc('yb_place_save', { p: { id: p ? p.id : null, name, address: ad.input.value.trim(), map_url: map, kind: kd.value, note: nt.input.value.trim() } });
+        if (!r.ok || !r.data || !r.data.ok) {
+          if (r && sessionLost(r)) return;
+          const e = r.data && r.data.error;
+          return showErr(f, e === 'duplicate' ? 'يوجد مكان بهذا الاسم.' : e === 'bad_link' ? 'رابط الخريطة غير مقبول.' : errMsg(r.ok ? { error: e } : r), nm.input);
+        }
+        D.editing = null;
+        await placesLoad(true);
+        paint('pl-add');
+        say(p ? 'حُفظ المكان.' : 'أُضيف المكان.');
+      });
+      return f;
+    }
+    function paint(focusKey) {
+      const list = PL.list;
+      if (!list) { put(el); el.hidden = true; return; }
+      el.hidden = false;
+      put(el, ...head(),
+        D.editing === 'new' ? form(null) : h('div', { class: 'a-actions' }, btn('أضف مكانًا', 'pin', 'btn-primary', () => { D.editing = 'new'; paint(); const i = el.querySelector('[data-fk="pl-name"]'); if (i) i.focus(); }, { 'data-fk': 'pl-add' })),
+        list.length ? h('ul', { class: 'a-pl-l' }, list.map(p => h('li', { class: 'a-pl' + (p.active === false ? ' is-off' : ''), 'data-place': p.id },
+          h('div', { class: 'a-pl-h' }, h('b', { text: p.name }), chip(PLACE_KIND[p.kind] || 'مكان', 'muted'), p.active === false ? chip('مخفي', 'bad') : null),
+          p.address ? h('p', { class: 'a-ev-m', text: p.address }) : null, mapLink(p.name),
+          D.editing === p.id ? form(p) : h('div', { class: 'a-actions' },
+            btn('تعديل', 'user', 'btn-ghost', () => { D.editing = p.id; paint(); const i = el.querySelector('[data-fk="pl-name"]'); if (i) i.focus(); }, { 'data-fk': 'ple-' + p.id }),
+            btn(p.active === false ? 'أظهره' : 'أخفِه من القائمة', p.active === false ? 'eye' : 'x', 'btn-ghost', async () => {
+              const r = await YB.rpc('yb_place_hide', { id: p.id, hide: p.active !== false });
+              if (!r.ok || !r.data || !r.data.ok) { if (!sessionLost(r)) say(errMsg(r.ok ? { error: r.data && r.data.error } : r)); return; }
+              await placesLoad(true); paint('plh-' + p.id); say(p.active === false ? 'عاد المكان إلى القائمة.' : 'أُخفي المكان. تبقى المواعيد القديمة باسمه.');
+            }, { 'data-fk': 'plh-' + p.id }))))) : h('p', { class: 'a-empty', text: 'لا أماكن بعد.' }));
+      if (focusKey) { const x = el.querySelector(`[data-fk="${CSS.escape(focusKey)}"]`); if (x) x.focus({ preventScroll: true }); }
+    }
+    put(el, ...head(), skeleton());
+    placesLoad().then(() => paint());
+    return el;
+  }
+
+  /* --- albums (0027): like a phone's photo app, inside the competition */
+  const ALB_BUCKET = 'yanabee-albums';
+  const ALB_STATUS = { draft: ['مسودة', 'muted'], pending: ['بانتظار مراجعة الإدارة', 'sun'], published: ['منشور', 'ok'], hidden: ['أخفته الإدارة', 'bad'] };
+  const ALB_ERR = { empty: 'أضف صورة واحدة على الأقل أولًا.', wrong_status: 'تغيّرت حالة الألبوم. حدّث القائمة.', too_many: 'بلغ الحد: 20 ألبومًا للفريق، و300 صورة للألبوم.',
+    reason_required: 'اكتب سبب الإعادة (3 أحرف على الأقل).', duplicate: 'هذه الصورة موجودة في الألبوم.' };
+  const albErr = r => { const e = r && r.data && r.data.error; return ALB_ERR[e] || errMsg(r && r.ok ? { error: e } : r); };
+  const albOk = r => !!(r && r.ok && r.data && r.data.ok);
+  function albumsDesk(fk, opt) {
+    const o = opt || {};
+    const A = { list: null, err: '', open: null, photos: [], creating: false };
+    const el = h('section', { class: 'a-card a-albums', 'aria-labelledby': fk + '-h', 'data-albums': '' });
+    const live = h('p', { class: 'a-hint', role: 'status', 'data-alb-msg': '' });
+    const tell = t => { live.textContent = t; say(t); };
+    async function load() {
+      const r = await YB.rpc('yb_albums_list', {});
+      if (!r.ok) { A.err = 'x'; A.list = null; return false; }
+      A.err = ''; A.list = Array.isArray(r.data) ? r.data : [];
+      return true;
+    }
+    async function openAlbum(a, focusKey) {
+      A.open = a;
+      const r = await YB.rpc('yb_album_photos', { album_id: a.id });
+      A.photos = r.ok && r.data && r.data.ok ? r.data.photos || [] : [];
+      paint(focusKey || fk + '-back');
+    }
+    async function reopen(focusKey) {
+      await load();
+      const a = A.open && (A.list || []).find(x => x.id === A.open.id);
+      if (a) await openAlbum(a, focusKey); else { A.open = null; paint(focusKey); }
+    }
+    const head = () => h('h3', { id: fk + '-h' }, icon('image'), h('span', { text: 'الألبومات' }));
+    const teamWordOf = a => a.team ? 'فريق ' + String(a.team).replace(/^فريق\s+/, '') : 'المسابقة';
+    function cover(a) {
+      const box = h('span', { class: 'a-alb-cv', 'aria-hidden': 'true' }, icon('image'));
+      if (a.cover) photoUrls([a.cover], ALB_BUCKET).then(u => { if (u[a.cover]) box.replaceChildren(h('img', { src: u[a.cover], alt: '', loading: 'lazy' })); });
+      return box;
+    }
+    function newForm() {
+      const ti = field({ label: 'اسم الألبوم', name: 'alb-title', required: true, max: 80, placeholder: 'مثال: تدريب الأسبوع الأول' });
+      const nt = field({ label: 'وصف قصير (اختياري)', name: 'alb-note', max: 300 });
+      ti.input.setAttribute('data-fk', fk + '-title');
+      let sel = null, selWrap = null;
+      if (o.admin) {
+        const sid = uid('alt');
+        sel = h('select', { id: sid, class: 'a-select', 'data-fk': fk + '-team' }, h('option', { value: '', text: 'ألبوم المسابقة (للجميع)' }),
+          (o.teams ? o.teams() : []).map(t => h('option', { value: t.id, text: 'ألبوم ' + t.name })));
+        selWrap = h('label', { class: 'a-f', for: sid }, h('span', { class: 'a-l', text: 'لمن الألبوم؟' }), sel);
+      }
+      const f = h('form', { class: 'a-form a-albform', 'aria-label': 'ألبوم جديد' }, ti, nt, selWrap,
+        h('p', { class: 'a-hint', text: o.admin ? 'ألبوم فريق لا يراه أحد حتى يوافق كل أعضاء الفريق على نشر الصور.' : 'يصل الألبوم إلى الإدارة لتراجعه قبل أن يراه الآخرون، ولا يظهر إلا إذا وافق كل أعضاء الفريق على نشر الصور.' }),
+        h('div', { class: 'a-actions' }, submitBtn('أنشئ الألبوم', 'check'), h('button', { type: 'button', class: 'a-link', text: 'إلغاء', onclick: () => { A.creating = false; paint(fk + '-new'); } })));
+      bind(f, async () => {
+        const t = ti.input.value.replace(/\s+/g, ' ').trim();
+        if (t.length < 2) return showErr(f, 'اكتب اسمًا للألبوم (حرفان على الأقل).', ti.input);
+        const r = await YB.rpc('yb_album_save', { p: { title: t, note: nt.input.value.trim(), team_id: sel ? sel.value || null : (o.teamId || null) } });
+        if (!albOk(r)) { if (sessionLost(r)) return; return showErr(f, albErr(r), ti.input); }
+        A.creating = false;
+        await load();
+        await openAlbum(r.data.album, fk + '-add');
+        tell('أُنشئ الألبوم. أضف صوره الآن.');
+      });
+      return f;
+    }
+    function listView() {
+      const list = A.list || [];
+      const pend = o.admin ? list.filter(a => a.status === 'pending') : [];
+      const card = a => h('li', { class: 'a-alb', 'data-album': a.id },
+        h('button', { type: 'button', class: 'a-alb-b', 'data-fk': fk + '-o-' + a.id, onclick: () => openAlbum(a) }, cover(a),
+          h('span', { class: 'a-alb-t' }, h('b', { text: a.title }),
+            h('small', { text: [teamWordOf(a), `${a.count || 0} صورة`].join(' · ') }),
+            a.mine && ALB_STATUS[a.status] ? chip(ALB_STATUS[a.status][0], ALB_STATUS[a.status][1]) : null,
+            a.mine && a.hidden_for_consent && a.status === 'published' ? h('small', { class: 'a-hint', 'data-alb-consent': '', text: 'لا يراه الآخرون حتى يوافق كل أعضاء الفريق على نشر الصور.' }) : null)));
+      return [
+        o.canCreate ? (A.creating ? newForm() : h('div', { class: 'a-actions' }, btn('ألبوم جديد', 'plus-square', 'btn-primary', () => { A.creating = true; paint(fk + '-title'); }, { 'data-fk': fk + '-new' }))) : null,
+        pend.length ? h('div', { class: 'a-alb-q', 'data-alb-pending': '' }, h('h4', { text: `بانتظار مراجعتك (${pend.length})` }), h('ul', { class: 'a-alb-g' }, pend.map(card))) : null,
+        list.length ? h('ul', { class: 'a-alb-g' }, list.filter(a => !pend.includes(a)).map(card))
+          : h('p', { class: 'a-empty', text: o.canCreate ? 'لا ألبومات بعد. أنشئ أول ألبوم.' : 'لا ألبومات منشورة بعد.' })];
+    }
+    async function addFiles(files) {
+      const a = A.open, list = Array.from(files || []).filter(f => /^image\//.test(f.type || '')).slice(0, 20);
+      if (!a || !list.length) return;
+      let done = 0, pending = false;
+      for (let i = 0; i < list.length; i++) {
+        tell(`جارٍ رفع الصورة ${i + 1} من ${list.length}…`);
+        let blob;
+        try { blob = await shrinkPhoto(list[i], 1600); } catch (e) { tell(YB.errorText(e)); continue; }
+        const path = `${a.id}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}.jpg`;
+        const u = await YB.upload(ALB_BUCKET, path, blob, 'image/jpeg');
+        if (!u.ok) { if (sessionLost(u)) return; tell(errMsg(u)); break; }
+        const r = await YB.rpc('yb_album_photo_add', { album_id: a.id, path, caption: null });
+        if (!albOk(r)) { await YB.removeFiles(ALB_BUCKET, [path]); if (sessionLost(r)) return; tell(albErr(r)); break; }
+        done++; if (r.data.pending) pending = true;
+      }
+      await reopen(fk + '-add');
+      if (done) tell(`أُضيفت ${done} ${done === 1 ? 'صورة' : 'صور'}.` + (pending ? ' عاد الألبوم إلى الإدارة لتراجعه قبل أن يراه الآخرون.' : ''));
+    }
+    async function act(rpcName, args, okText, focusKey) {
+      const r = await YB.rpc(rpcName, args);
+      if (!albOk(r)) { if (sessionLost(r)) return false; tell(albErr(r)); return false; }
+      await reopen(focusKey);
+      tell(okText);
+      return true;
+    }
+    function albumView() {
+      const a = A.open, ed = !!a.mine, st = ALB_STATUS[a.status];
+      const pick = h('input', { type: 'file', accept: 'image/*', multiple: true, class: 'a-file-h', id: fk + '-file', 'data-fk': fk + '-file' });
+      pick.addEventListener('change', () => { const fs = Array.from(pick.files || []); pick.value = ''; addFiles(fs); });
+      const acts = [];
+      if (ed) {
+        acts.push(btn('أضف صورًا', 'plus-square', 'btn-primary', () => pick.click(), { 'data-fk': fk + '-add' }), pick);
+        if (!o.admin && a.status === 'draft') acts.push(btn('أرسل للمراجعة', 'send', 'btn-ghost', () => act('yb_album_submit', { album_id: a.id }, 'أُرسل الألبوم إلى الإدارة. يصلك تنبيه عند نشره.', fk + '-back'), { 'data-fk': fk + '-submit' }));
+        if (o.admin && a.status !== 'published') acts.push(btn(a.status === 'hidden' ? 'أظهره من جديد' : 'انشر الألبوم', 'check', 'btn-primary', () => act('yb_album_moderate', { album_id: a.id, action: 'publish', note: null }, 'نُشر الألبوم.', fk + '-back'), { 'data-fk': fk + '-pub' }));
+        if (o.admin && a.status !== 'hidden') acts.push(btn('أخفِه', 'x', 'btn-ghost', () => act('yb_album_moderate', { album_id: a.id, action: 'hide', note: null }, 'أُخفي الألبوم عن الجميع.', fk + '-back'), { 'data-fk': fk + '-hide' }));
+        acts.push(armed(btn('احذف الألبوم', 'trash', 'btn-ghost btn-danger', () => {}, { 'data-fk': fk + '-del' }), 'اضغط مرة أخرى لحذف الألبوم وصوره', async () => {
+          const paths = A.photos.map(p => p.path);
+          if (paths.length) { const rm = await YB.removeFiles(ALB_BUCKET, paths); if (!rm.ok) { if (!sessionLost(rm)) tell(errMsg(rm)); return; } }
+          const r = await YB.rpc('yb_album_delete', { album_id: a.id });
+          if (!albOk(r)) { if (!sessionLost(r)) tell(albErr(r)); return; }
+          A.open = null; await load(); paint(fk + '-new'); tell('حُذف الألبوم.');
+        }));
+      }
+      let ret = null;
+      if (o.admin && a.status === 'pending') {
+        const rid = uid('alr');
+        const why = h('input', { id: rid, type: 'text', maxLength: 300, class: 'a-in', 'data-fk': fk + '-why', placeholder: 'مثال: صورة فيها طفل لم يوافق وليّه' });
+        ret = h('div', { class: 'a-alb-ret' }, h('label', { for: rid, class: 'a-l', text: 'أعده للقائد مع ملاحظة' }), why,
+          btn('أعده', 'repeat', 'btn-ghost', () => act('yb_album_moderate', { album_id: a.id, action: 'return', note: why.value.trim() }, 'أُعيد الألبوم إلى القائد مع ملاحظتك.', fk + '-back'), { 'data-fk': fk + '-ret' }));
+      }
+      const grid = h('ul', { class: 'a-alb-ph', 'aria-label': `صور «${a.title}»` }, A.photos.map((p, i) => {
+        const li = h('li', { class: 'a-alb-p', 'data-photo': p.id });
+        const b = h('button', { type: 'button', class: 'a-alb-pb', 'data-path': p.path, 'data-fk': fk + '-p-' + i, 'aria-label': `افتح الصورة ${i + 1}${p.caption ? ': ' + p.caption : ''}`, onclick: () => lightbox(i, b) },
+          h('span', { class: 'a-photo-ph', 'aria-hidden': 'true' }, icon('image')));
+        li.append(b);
+        if (ed) li.append(h('div', { class: 'a-alb-pa' },
+          a.cover === p.path ? chip('الغلاف', 'brand') : h('button', { type: 'button', class: 'a-link', 'data-fk': fk + '-cv-' + i, text: 'اجعلها الغلاف', onclick: () => act('yb_album_cover', { album_id: a.id, photo_id: p.id }, 'تغيّر غلاف الألبوم.', fk + '-cv-' + i) }),
+          armed(h('button', { type: 'button', class: 'a-photo-x', 'aria-label': `احذف الصورة ${i + 1}`, 'data-fk': fk + '-px-' + i }, icon('x'), h('span', { class: 'a-sr', text: 'احذف' })), 'اضغط مرة أخرى للحذف', async () => {
+            const rm = await YB.removeFiles(ALB_BUCKET, [p.path]);
+            if (!rm.ok) { if (!sessionLost(rm)) tell(errMsg(rm)); return; }
+            await act('yb_album_photo_remove', { photo_id: p.id }, 'حُذفت الصورة.', fk + '-add');
+          })));
+        return li;
+      }));
+      photoUrls(A.photos.map(p => p.path), ALB_BUCKET).then(u => grid.querySelectorAll('[data-path]').forEach(b => {
+        const src = u[b.dataset.path];
+        if (src) b.replaceChildren(h('img', { src, alt: '', loading: 'lazy' }));
+      }));
+      return [h('div', { class: 'a-actions a-alb-top' }, btn('كل الألبومات', 'arrow-left', 'btn-ghost', () => { A.open = null; paint(fk + '-o-' + a.id); }, { 'data-fk': fk + '-back' })),
+        h('div', { class: 'a-alb-head', 'data-album-open': a.id }, h('h4', { text: a.title }),
+          h('p', { class: 'a-ev-m', text: [a.team ? teamWordOf(a) : 'ألبوم المسابقة', `${A.photos.length} صورة`].join(' · ') }),
+          ed && st ? chip(st[0], st[1]) : null, a.note ? h('p', { class: 'a-hint', text: a.note }) : null,
+          ed && a.review_note && a.status === 'draft' ? h('p', { class: 'a-alb-rn', 'data-alb-review': '', text: 'ملاحظة الإدارة: ' + a.review_note }) : null,
+          ed && a.hidden_for_consent ? h('p', { class: 'a-hint', 'data-alb-consent': '', text: 'لا يرى الآخرون هذا الألبوم حتى يوافق كل أعضاء الفريق (أو أولياء أمورهم) على نشر الصور.' }) : null),
+        acts.length ? h('div', { class: 'a-actions' }, acts) : null, ret,
+        A.photos.length ? grid : h('p', { class: 'a-empty', text: ed ? 'لا صور بعد. اضغط «أضف صورًا» واختر من جهازك (حتى 20 صورة كل مرة).' : 'لا صور في هذا الألبوم.' })];
+    }
+    // the photo viewer: arrows, swipe, Escape; focus returns to the photo that opened it
+    function lightbox(start, from) {
+      let i = start;
+      const img = h('img', { class: 'a-lb-img', alt: '' }), cap = h('p', { class: 'a-lb-cap' }), count = h('span', { class: 'a-lb-n' });
+      const close = () => { document.removeEventListener('keydown', key, true); box.remove(); if (from && from.isConnected) from.focus({ preventScroll: true }); };
+      const show = async () => {
+        const p = A.photos[i];
+        count.textContent = `${i + 1} من ${A.photos.length}`;
+        cap.textContent = p.caption || '';
+        img.alt = p.caption || `الصورة ${i + 1}`;
+        const u = await photoUrls([p.path], ALB_BUCKET);
+        if (A.photos[i] === p && u[p.path]) img.src = u[p.path];
+      };
+      const go = d => { if (A.photos.length < 2) return; i = (i + d + A.photos.length) % A.photos.length; show(); };
+      const key = e => {
+        if (e.key === 'Escape') { e.preventDefault(); close(); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); go(1); }      // right to left: the next photo is on the left
+        else if (e.key === 'ArrowRight') { e.preventDefault(); go(-1); }
+        else if (e.key === 'Tab') { const f = Array.from(box.querySelectorAll('button')); const k = f.indexOf(document.activeElement); e.preventDefault(); f[(k + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); }
+      };
+      const xb = h('button', { type: 'button', class: 'a-lb-x', 'aria-label': 'أغلق', 'data-fk': 'lb-x', onclick: () => close() }, icon('x'));
+      const box = h('div', { class: 'a-lb', role: 'dialog', 'aria-modal': 'true', 'aria-label': `صور «${A.open ? A.open.title : ''}»`, 'data-lightbox': '' },
+        h('div', { class: 'a-lb-bar' }, count, xb),
+        h('figure', { class: 'a-lb-fig' }, img, cap),
+        A.photos.length > 1 ? h('button', { type: 'button', class: 'a-lb-nav prev', 'aria-label': 'الصورة السابقة', 'data-fk': 'lb-prev', onclick: () => go(-1) }, h('span', { 'aria-hidden': 'true', dir: 'ltr', text: '›' })) : null,
+        A.photos.length > 1 ? h('button', { type: 'button', class: 'a-lb-nav next', 'aria-label': 'الصورة التالية', 'data-fk': 'lb-next', onclick: () => go(1) }, h('span', { 'aria-hidden': 'true', dir: 'ltr', text: '‹' })) : null);
+      let sx = null;
+      box.addEventListener('pointerdown', e => { sx = e.clientX; });
+      box.addEventListener('pointerup', e => { if (sx === null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 50) go(dx > 0 ? 1 : -1); });
+      box.addEventListener('click', e => { if (e.target === box) close(); });
+      document.addEventListener('keydown', key, true);
+      document.body.append(box);
+      show();
+      xb.focus();
+    }
+    function paint(focusKey) {
+      if (A.err) { put(el); el.hidden = true; return; }   // this backend has no albums yet
+      if (A.list === null) { put(el, head(), skeleton()); return; }
+      el.hidden = !o.canCreate && !(A.list || []).length;
+      put(el, head(), A.open ? albumView() : [h('p', { class: 'a-lead', text: 'صور المسابقة والفرق. لا يراها إلا من له حساب، ولا تظهر صور فريق إلا إذا وافق كل أعضائه على نشر الصور.' }), ...listView()], live);
+      if (focusKey) { const f = el.querySelector(`[data-fk="${CSS.escape(focusKey)}"]`); if (f) f.focus({ preventScroll: true }); }
+    }
+    return { el, start: async () => { paint(); await load(); paint(); } };
+  }
+  // the admin: every approved team's links, with a way to clear one that is not right
+  function teamLinksDesk() {
+    const el = h('section', { class: 'a-card a-tlinks-d', hidden: true, 'aria-labelledby': 'tld-h', 'data-team-links-desk': '' });
+    async function paint(focusKey) {
+      const r = await YB.rpc('yb_team_links_public', {});
+      if (!r.ok || !Array.isArray(r.data)) { el.hidden = true; return; }
+      const rows = r.data.filter(t => (t.links || []).length);
+      put(el, h('h3', { id: 'tld-h' }, icon('share'), h('span', { text: 'روابط الفرق' })),
+        h('p', { class: 'a-lead', text: 'يضع كل قائد روابط فريقه، فتظهر في صفحة البطولة للجميع. يصلك تنبيه عند كل تغيير؛ امسح أي رابط غير مناسب.' }),
+        rows.length ? h('ul', { class: 'a-tool-l' }, rows.map(t => h('li', { 'data-tld': t.team_id }, h('b', { text: t.name }),
+          h('ul', { class: 'a-tlinks' }, t.links.filter(l => LINK_NAME[l.kind]).map(l => h('li', {},
+            safeHref(l.url) ? h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer nofollow ugc', class: 'a-tlink', dir: 'ltr', text: l.url }) : h('span', { text: LINK_NAME[l.kind] }),
+            armed(btn('امسح «' + LINK_NAME[l.kind] + '»', 'x', 'btn-ghost btn-danger', () => {}, { 'data-fk': `tld-x-${t.team_id}-${l.kind}` }), 'اضغط مرة أخرى للمسح', async () => {
+              const x = await YB.rpc('yb_team_links_set', { team_id: t.team_id, links: { [l.kind]: '' } });
+              if (!x.ok || !x.data || !x.data.ok) { if (!sessionLost(x)) say(errMsg(x.ok ? { error: x.data && x.data.error } : x)); return; }
+              await paint('tld-h'); say('مُسح الرابط.');
+            }))))))) : h('p', { class: 'a-empty', text: 'لم يضع أي فريق معتمد روابط بعد.' }));
+      el.hidden = false;
+      if (focusKey) { const f = el.querySelector('#' + focusKey) || el.querySelector(`[data-fk="${CSS.escape(focusKey)}"]`); if (f) { f.tabIndex = -1; f.focus({ preventScroll: true }); } }
+    }
+    paint();
+    return el;
+  }
+  function albumsGroup(opt) {
+    if (!S.albums) { S.albums = albumsDesk('alb', opt); S.albums.start(); }
+    return { key: 'albums', label: 'الألبومات', icon: 'image', one: true, nodes: [S.albums.el] };
+  }
+
+  /* --- the library (0027): books and links from the admin */
+  const LIB_BUCKET = 'yanabee-library';
+  function libraryDesk(fk, admin) {
+    const B = { list: null, err: '', editing: null };
+    const el = h('section', { class: 'a-card a-lib', 'aria-labelledby': fk + '-h', 'data-library': '' });
+    const live = h('p', { class: 'a-hint', role: 'status' });
+    const tell = t => { live.textContent = t; say(t); };
+    async function load() {
+      const r = await YB.rpc('yb_library_list', {});
+      if (!r.ok) { B.err = 'x'; B.list = null; return; }
+      B.err = ''; B.list = Array.isArray(r.data) ? r.data : [];
+    }
+    async function openBook(x, a) {
+      const u = await YB.signedUrls(LIB_BUCKET, [x.path], 3600);
+      const href = u && u.ok && u.data && u.data[x.path];
+      if (!href) { if (!sessionLost(u)) tell('تعذّر فتح الكتاب الآن. أعد المحاولة.'); return; }
+      a.href = href; delete a.dataset.wait;
+      window.open(href, '_blank', 'noopener');
+    }
+    function itemNode(x) {
+      const a = x.kind === 'link'
+        ? (safeHref(x.url) ? h('a', { class: 'a-lib-a', href: x.url, target: '_blank', rel: 'noopener noreferrer', 'data-fk': fk + '-o-' + x.id }, icon('share'), h('span', { text: x.title })) : h('b', { text: x.title }))
+        : h('a', { class: 'a-lib-a', href: '#', target: '_blank', rel: 'noopener', 'data-wait': '1', 'data-fk': fk + '-o-' + x.id, onclick: e => { if (e.currentTarget.dataset.wait) { e.preventDefault(); openBook(x, e.currentTarget); } } }, icon('book-open'), h('span', { text: x.title }));
+      return h('li', { class: 'a-lib-i', 'data-lib': x.id }, a,
+        h('div', { class: 'a-lib-m' }, chip(x.kind === 'book' ? (/\.epub$/i.test(x.path || '') ? 'كتاب EPUB' : 'كتاب PDF') : 'رابط', 'muted'),
+          admin ? chip(x.audience === 'all' ? 'للجميع' : 'لأصحاب الحسابات', x.audience === 'all' ? 'ok' : 'muted') : null),
+        x.note ? h('p', { class: 'a-hint', text: x.note }) : null,
+        admin && B.editing !== x.id ? h('div', { class: 'a-actions' },
+          btn('تعديل', 'user', 'btn-ghost', () => { B.editing = x.id; paint(fk + '-title'); }, { 'data-fk': fk + '-e-' + x.id }),
+          armed(btn('احذف', 'trash', 'btn-ghost btn-danger', () => {}, { 'data-fk': fk + '-x-' + x.id }), 'اضغط مرة أخرى للحذف', async () => {
+            const r = await YB.rpc('yb_library_remove', { id: x.id });
+            if (!r.ok || !r.data || !r.data.ok) { if (!sessionLost(r)) tell(errMsg(r.ok ? { error: r.data && r.data.error } : r)); return; }
+            if (r.data.path) await YB.removeFiles(LIB_BUCKET, [r.data.path]);
+            await load(); paint(fk + '-add'); tell('حُذف من المكتبة.');
+          })) : null,
+        admin && B.editing === x.id ? form(x) : null);
+    }
+    function form(x) {
+      const ti = field({ label: 'العنوان', name: 'lib-title', required: true, max: 120, value: x ? x.title : '' });
+      const ca = field({ label: 'التصنيف (اختياري)', name: 'lib-cat', max: 40, value: x && x.category ? x.category : '', placeholder: 'مثال: للقادة، تفسير، أنشطة' });
+      const nt = field({ label: 'وصف قصير (اختياري)', name: 'lib-note', max: 400, value: x && x.note ? x.note : '' });
+      const ur = field({ label: 'الرابط', name: 'lib-url', type: 'url', dir: 'ltr', max: 300, value: x && x.url ? x.url : '', placeholder: 'https://…' });
+      ti.input.setAttribute('data-fk', fk + '-title'); ur.input.setAttribute('data-fk', fk + '-url'); ca.input.setAttribute('data-fk', fk + '-cat');
+      const fid = uid('lbf');
+      const file = h('input', { id: fid, type: 'file', accept: '.pdf,.epub,application/pdf,application/epub+zip', 'data-fk': fk + '-file' });
+      const fileBox = h('div', { class: 'a-f' }, h('label', { for: fid, class: 'a-l', text: x && x.path ? 'ملف جديد (اختياري، يحل محل القديم)' : 'ملف الكتاب (PDF أو EPUB، حتى 20 ميغابايت)' }), file);
+      const kname = uid('lbk');
+      const kinds = h('fieldset', { class: 'a-comps' }, h('legend', { text: 'النوع' }),
+        [['link', 'رابط'], ['book', 'كتاب (ملف)']].map(([k, l]) => h('label', { class: 'a-check' }, h('input', { type: 'radio', name: kname, value: k, checked: (x ? x.kind : 'link') === k, 'data-fk': fk + '-k-' + k }), h('span', { text: l }))));
+      const audIn = h('input', { type: 'checkbox', checked: x ? x.audience === 'all' : false, 'data-fk': fk + '-all' });
+      const aud = h('label', { class: 'a-check' }, audIn, h('span', { text: 'يراه الزوار أيضًا (بلا حساب)' }));
+      const kind = () => kinds.querySelector('input:checked').value;
+      const sync = () => { const b = kind() === 'book'; ur.hidden = b; fileBox.hidden = !b; };
+      kinds.addEventListener('change', sync);
+      const prog = h('p', { class: 'a-hint', role: 'status' });
+      const f = h('form', { class: 'a-form a-libform', 'aria-label': x ? 'تعديل في المكتبة' : 'إضافة إلى المكتبة' }, ti, kinds, ur, fileBox, ca, nt, aud,
+        h('p', { class: 'a-hint', text: 'ضع ما تملك حق نشره فقط (كتب الجمعية، أو كتبًا يأذن أصحابها بنشرها).' }), prog,
+        h('div', { class: 'a-actions' }, submitBtn(x ? 'احفظ' : 'أضف إلى المكتبة', 'check'), h('button', { type: 'button', class: 'a-link', text: 'إلغاء', onclick: () => { B.editing = null; paint(fk + '-add'); } })));
+      sync();
+      bind(f, async () => {
+        const t = ti.input.value.replace(/\s+/g, ' ').trim(), k = kind();
+        if (t.length < 2) return showErr(f, 'اكتب العنوان (حرفان على الأقل).', ti.input);
+        const p = { id: x ? x.id : null, title: t, kind: k, category: ca.input.value.trim(), note: nt.input.value.trim(), audience: audIn.checked ? 'all' : 'members' };
+        let up = null;
+        if (k === 'link') {
+          p.url = ur.input.value.trim();
+          if (!linkOk('website', p.url)) return showErr(f, 'الرابط غير مقبول: الصق رابط https كاملًا. روابط مجموعات المحادثة غير مسموحة.', ur.input);
+        } else {
+          const fl = file.files && file.files[0];
+          if (!fl && !(x && x.path)) return showErr(f, 'اختر ملف الكتاب.', file);
+          if (fl) {
+            const pdf = /\.pdf$/i.test(fl.name), epub = /\.epub$/i.test(fl.name);
+            if (!pdf && !epub) return showErr(f, 'الملف يجب أن يكون PDF أو EPUB.', file);
+            if (fl.size > 20 * 1024 * 1024) return showErr(f, 'الملف أكبر من 20 ميغابايت.', file);
+            up = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}/${pdf ? 'book.pdf' : 'book.epub'}`;
+            prog.textContent = 'جارٍ رفع الملف…';
+            const u = await YB.upload(LIB_BUCKET, up, fl, pdf ? 'application/pdf' : 'application/epub+zip');
+            prog.textContent = '';
+            if (!u.ok) { if (sessionLost(u)) return; return showErr(f, errMsg(u), file); }
+            p.path = up;
+          }
+        }
+        showErr(f, '');
+        const r = await YB.rpc('yb_library_save', { p });
+        if (!r.ok || !r.data || !r.data.ok) {
+          if (up) await YB.removeFiles(LIB_BUCKET, [up]);
+          if (r && sessionLost(r)) return;
+          const e = r.data && r.data.error;
+          return showErr(f, e === 'bad_link' ? 'الرابط غير مقبول.' : errMsg(r.ok ? { error: e } : r), ti.input);
+        }
+        if (r.data.old_path) await YB.removeFiles(LIB_BUCKET, [r.data.old_path]);
+        B.editing = null;
+        await load(); paint(fk + '-add');
+        tell(x ? 'حُفظ.' : 'أُضيف إلى المكتبة.');
+      });
+      return f;
+    }
+    function paint(focusKey) {
+      if (B.err) { put(el); el.hidden = true; return; }
+      el.hidden = false;
+      const head = h('h3', { id: fk + '-h' }, icon('book-open'), h('span', { text: 'المكتبة' }));
+      if (!B.list) { put(el, head, skeleton()); return; }
+      el.hidden = !admin && !B.list.length;
+      const cats = [];
+      B.list.forEach(x => { const c = x.category || 'عام'; if (!cats.includes(c)) cats.push(c); });
+      put(el, head,
+        h('p', { class: 'a-lead', text: admin ? 'كتب وروابط تضعها الإدارة للقادة والأعضاء والأسر، مرتّبة حسب التصنيف.' : 'كتب وروابط اختارتها الإدارة لك.' }),
+        admin ? (B.editing === 'new' ? form(null) : h('div', { class: 'a-actions' }, btn('أضف كتابًا أو رابطًا', 'plus-square', 'btn-primary', () => { B.editing = 'new'; paint(fk + '-title'); }, { 'data-fk': fk + '-add' }))) : null,
+        B.list.length ? cats.map(c => h('div', { class: 'a-lib-c', 'data-lib-cat': c }, h('h4', { text: c }),
+          h('ul', { class: 'a-lib-l' }, B.list.filter(x => (x.category || 'عام') === c).map(itemNode))))
+          : h('p', { class: 'a-empty', text: admin ? 'المكتبة فارغة. أضف أول كتاب أو رابط.' : 'لا شيء في المكتبة بعد.' }), live);
+      if (focusKey) { const f = el.querySelector(`[data-fk="${CSS.escape(focusKey)}"]`); if (f) f.focus({ preventScroll: true }); }
+    }
+    return { el, start: async () => { paint(); await load(); paint(); } };
+  }
+  function libraryGroup() {
+    if (!S.library) { S.library = libraryDesk('lib', false); S.library.start(); }
+    return { key: 'library', label: 'المكتبة', icon: 'book-open', one: true, nodes: [S.library.el] };
+  }
+
   /* --- the leader handover (yb_transfer_team), from «الأشخاص» */
   // the box stays empty until it is opened (the candidate list names other people)
   function transferBox(p, team) {
@@ -7573,7 +8121,7 @@
     if (S.dashObs) { S.dashObs.disconnect(); S.dashObs = null; }
     if (S.dashMo) { S.dashMo.disconnect(); S.dashMo = null; }
     if (S.mdays) { Object.values(S.mdays).forEach(f => f()); S.mdays = null; }
-    S.boardP = null; S.stylesP = null; S.subsP = null; S.eventsP = null; S.journeyP = null; S.tbP = null; S.pastP = null; S.staffP = null; J.subs = []; J.warned = 0; S.sh = null; S.feed = null; S.lastGroups = null; S.myColor = null;
+    S.boardP = null; S.stylesP = null; S.subsP = null; S.eventsP = null; S.journeyP = null; S.tbP = null; S.pastP = null; S.staffP = null; J.subs = []; J.warned = 0; S.sh = null; S.feed = null; S.albums = null; S.library = null; PL.p = null; PL.list = null; S.lastGroups = null; S.myColor = null;
     document.documentElement.classList.remove('is-dash');
     S.modeSet = null;
     S.focusNext = !!opts.focus;

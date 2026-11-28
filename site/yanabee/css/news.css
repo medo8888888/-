@@ -35,3 +35,12 @@
 .ybp-meta{margin:0;font-size:.85rem;color:var(--ink-2)}
 .ybp-s,.ybp-r{margin:0;line-height:1.85;color:var(--ink-2);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .ybp-r{-webkit-line-clamp:2;color:var(--ink);font-weight:600}
+/* 0027: team pages, places, the public library */
+.ybt-g{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.ybt-i{padding:14px 16px;border-radius:14px;background:var(--surface);border:1px solid var(--line);min-width:0}
+.ybt-n{margin:0 0 6px;font-size:1.05rem;overflow-wrap:anywhere}
+.ybt-k,.ybt-ad{margin:0 0 6px;font-size:.88rem;color:var(--ink-2);line-height:1.7;overflow-wrap:anywhere}
+.ybt-l{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.ybt-a{display:inline-flex;align-items:center;min-height:44px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);color:var(--brand);font-weight:700;text-decoration:none;overflow-wrap:anywhere}
+.ybt-a:hover{border-color:var(--brand)}
+.ybl-t{border:0;padding:4px 0;text-decoration:underline;text-underline-offset:3px}
