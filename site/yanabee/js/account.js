@@ -128,7 +128,7 @@
 
   /* ------------------------------------------------------------------ app state */
   const S = { seq: 0, uid: null, role: null, expired: false, manualOut: false, recoveryDone: false, stopPoll: null, stopInbox: null, rendered: null, modeSet: null, confirmedShown: false };
-  const clearData = () => { A.teams = []; A.members = []; A.profiles = []; A.state = undefined; A.evm = null; A.res = null; A.proj = null; A.ann = null; A.chat = null; A.judge = null; O.res = null; O.proj = null; A.today = null; O.evm = null; O.chat = null; O.tiles = null; A.home = null; A.todayH = null; A.fxTab = null; L.chat = null; L.team = null; L.members = []; L.style = null; A.stats = null; A.alb = null; A.lib = null; A.pld = null; A.tld = null; L.links = null; };
+  const clearData = () => { A.teams = []; A.members = []; A.profiles = []; A.state = undefined; A.evm = null; A.res = null; A.proj = null; A.ann = null; A.chat = null; A.judge = null; O.res = null; O.proj = null; A.today = null; O.evm = null; O.chat = null; O.tiles = null; A.home = null; A.todayH = null; A.fxTab = null; L.chat = null; L.team = null; L.members = []; L.style = null; A.stats = null; A.alb = null; A.lib = null; A.pld = null; A.tld = null; L.links = null; A.ads = null; };
 
   function mount(node, focus) {
     put(root, node);
@@ -4038,6 +4038,11 @@
     if (n.kind === 'album_new') return `ألبوم صور جديد: «${d.title || ''}»${d.team ? ' · ' + d.team : ''}. تجده في «الألبومات».`;
     if (n.kind === 'album_returned') return `أعادت الإدارة ألبوم «${d.title || ''}»: ${d.note || ''}`.trim();
     if (n.kind === 'album_published') return `نُشر ألبوم «${d.title || ''}» بعد مراجعة الإدارة.`;
+    if (n.kind === 'ad_new') return `طلب إعلان جديد من ${d.advertiser || 'جهة'}: ${d.price ?? ''} ${d.currency || ''}. سجّل الدفع حين يصلك، ثم وافق.`.replace(/\s+/g, ' ');
+    if (n.kind === 'ad_paid') return `تسلّمت الإدارة مبلغ إعلانك «${d.title || ''}»، وهو بانتظار الموافقة.`;
+    if (n.kind === 'ad_approved') return `اعتُمد إعلانك «${d.title || ''}»، ويظهر في أيامه وساعاته.`;
+    if (n.kind === 'ad_rejected') return `لم يُقبل إعلانك «${d.title || ''}»: ${d.note || ''}`.trim();
+    if (n.kind === 'ad_stopped') return `أوقفت الإدارة إعلانك «${d.title || ''}».${d.note ? ' ' + d.note : ''}`;
     if (n.kind === 'seek_adult_ok') return 'أكّدت الإدارة أنك 18 فأكثر، فصرت ظاهرًا لقادة الفرق.';
     if (n.kind === 'seek_adult_no') return 'لم تؤكّد الإدارة أنك 18 فأكثر، فتوقّف ظهورك للقادة. اختر فئتك العمرية واطلب موافقة وليّ أمرك.';
     if (n.kind === 'qualified_announced') return `أعلنت الإدارة الفرق المتأهلة إلى الدور النهائي: ${(Array.isArray(d.names) ? d.names : []).join('، ')}.`;
@@ -4449,7 +4454,7 @@
         h('b', { text: String(n) }), h('span', { text: label })))));
   }
   function adminTabs() {
-    const defs = [['home', 'الرئيسية', 'home'], ['plan', 'الخطة والمؤشرات', 'route'], ['tools', 'أدوات الإدارة', 'grid'], ['teams', 'الفرق', 'users'], ['stats', 'الإحصاءات', 'chart'], ['feed', 'الأخبار', 'megaphone'], ['albums', 'الألبومات', 'image'], ['library', 'المكتبة', 'book-open'], ['people', 'الأشخاص', 'user'], ['schedule', 'الجدول', 'calendar'], ['results', 'النتائج', 'flag'], ['projects', 'المشاريع', 'image'], ['comms', 'التواصل', 'bell'], ['judging', 'التحكيم', 'scale'], ['tour', 'لوحة البطولة', 'trophy'], ['export', 'تصدير', 'file-text']];
+    const defs = [['home', 'الرئيسية', 'home'], ['plan', 'الخطة والمؤشرات', 'route'], ['tools', 'أدوات الإدارة', 'grid'], ['teams', 'الفرق', 'users'], ['stats', 'الإحصاءات', 'chart'], ['feed', 'الأخبار', 'megaphone'], ['albums', 'الألبومات', 'image'], ['library', 'المكتبة', 'book-open'], ['ads', 'الإعلانات', 'megaphone'], ['people', 'الأشخاص', 'user'], ['schedule', 'الجدول', 'calendar'], ['results', 'النتائج', 'flag'], ['projects', 'المشاريع', 'image'], ['comms', 'التواصل', 'bell'], ['judging', 'التحكيم', 'scale'], ['tour', 'لوحة البطولة', 'trophy'], ['export', 'تصدير', 'file-text']];
     const list = h('div', { role: 'tablist', 'aria-label': 'أقسام الإدارة', class: 'a-tabs a-tabs-4 a-tabs-5 a-tabs-6 a-tabs-7 a-tabs-8 a-tabs-9 a-tabs-11' });
     const els = defs.map(([k, label, ic], i) => {
       const on = A.tab === k;
@@ -4480,6 +4485,7 @@
       panel.append(A.alb.el);
     }
     else if (A.tab === 'library') { if (!A.lib) { A.lib = libraryDesk('alib', true); A.lib.start(); } panel.append(A.lib.el); }
+    else if (A.tab === 'ads') { if (!A.ads) { A.ads = adsDesk(); A.ads.start(); } panel.append(A.ads.el); }
     else if (A.tab === 'people') drawAdminPeople(panel);
     else if (A.tab === 'tour') drawAdminTour(panel);
     else if (A.tab === 'results') {
@@ -5060,9 +5066,9 @@
         O.comps.includes('football') ? (O.today = todayCard()) : null, O.tiles,
         (O.fbd = O.comps.includes('football') ? footballDeskCard() : null), (O.chd = O.comps.includes('chess') ? chessDeskCard((O.roles || []).reduce((m, r) => { if ((r.roles || []).includes('chess')) m[r.team_id] = r.full_name; return m; }, {})) : null),
         (O.hfd = O.comps.some(k => k === 'hifz' || k === 'fahm') ? hifzDeskCard({ teams: O.pub, canSchedule: () => goSec('dates'), roles: (O.roles || []).reduce((m, r) => { const x = m[r.team_id] || (m[r.team_id] = {}); if ((r.roles || []).includes('reciter')) x.reciter = r.full_name; if ((r.roles || []).includes('reserve')) x.reserve = r.full_name; return m; }, {}) }) : null),
-        O.comps.includes('football') ? matchStaffDesk() : null, O.comps.includes('football') ? incidentsDesk() : null, activityCard(), comps, (O.pulse = pulseCard()), announceFeed()] },
+        O.comps.includes('football') ? matchStaffDesk() : null, O.comps.includes('football') ? incidentsDesk() : null, activityCard(), comps, (O.pulse = pulseCard()), announceFeed(), adSlotCard()] },
       feedGroup(),
-      albumsGroup({}), libraryGroup(),
+      albumsGroup({}), libraryGroup(), adsGroup(),
       { key: 'review', label: 'طلبات التسجيل', icon: 'users', one: true, nodes: [O.comps.includes('registration') ? reviewQueue() : null, O.roles ? roleListCard() : null] },
       { key: 'results', label: 'النتائج', icon: 'flag', one: true, nodes: [games.length ? O.res.el : null] },
       { key: 'projects', label: 'المشاريع', icon: 'image', one: true, nodes: [O.proj ? O.proj.el : null] },
@@ -6336,7 +6342,7 @@
     L.sum = leadSummaryCard(() => { const mn = L.members.filter(m => isMinor(m.age)); return { team: L.team.team_name, status: STATUS[L.team.status] || L.team.status, members: L.members.length, minors: mn.length,
       got: mn.filter(m => m.consent_status === 'received').length, accepted: L.init.accepted || 0, tasks: L.lw.done(), follow: L.mf.counts || null }; });
     dashLayout([
-      { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [L.hero, (L.boxes.mday = matchDayCard(t.team_id, t.team_name, 'leader')), (L.boxes.next = nextCard(leaderNext())), linkRequestsCard('llr', false), leaderTiles(t), myHonoursCard(), L.boxes.top, L.boxes.check, L.staff, L.run, L.opp, matchStaffCard(t.team_id), L.chs, L.hft, awardsCard(t.team_id), L.badges, L.cal, scoresCard(), L.pulse, announceFeed()] },
+      { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [L.hero, (L.boxes.mday = matchDayCard(t.team_id, t.team_name, 'leader')), (L.boxes.next = nextCard(leaderNext())), adSlotCard(), linkRequestsCard('llr', false), leaderTiles(t), myHonoursCard(), L.boxes.top, L.boxes.check, L.staff, L.run, L.opp, matchStaffCard(t.team_id), L.chs, L.hft, awardsCard(t.team_id), L.badges, L.cal, scoresCard(), L.pulse, announceFeed()] },
       feedGroup(),
       albumsGroup({ canCreate: true, teamId: t.team_id }),
       { key: 'matches', label: 'المباريات والمواعيد', icon: 'trophy', one: true, nodes: [L.dates, L.sched.node, L.boxes.marks, placesCard(), appealCard(t.team_id)] },
@@ -6347,7 +6353,7 @@
       { key: 'players', label: 'لاعبون يبحثون عن فريق', icon: 'users', one: true, nodes: [poolCard('pool')] },
       { key: 'room', label: 'غرفة القادة', icon: 'bell', one: true, nodes: [L.chat.el] },
       { key: 'guide', label: 'المسابقة والنقاط', icon: 'route', nodes: [journeyCard(), (L.points = pointsCard()), honorsCard(), toolsCard(true)] },
-      libraryGroup()]);
+      libraryGroup(), adsGroup()]);
     L.subs.start();
     L.boxes.mday.start();
     L.hero.start(); L.staff.start(); L.run.start(); L.badges.start(); L.pulse.start(); L.points.start(); L.init.start(); L.sum.start(); L.opp.start(); L.cal.start(); L.chs.start(); L.hft.start();
@@ -6731,7 +6737,7 @@
       row.status === 'approved' ? teamSubsView(row.team_id, row.team_name) : null,
       box.node];
     dashLayout([
-      { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [mHero, mday, nextCard(memberNext(row, ro.ok ? me : null)), ...(() => { const sc = startCard(); return [sc, myWeekCard(() => !sc.hidden)]; })(), memberTiles(row), mv[2], mStaff, mRun, mOpp, matchStaffCard(row.team_id), mChs, mHft, awardsCard(row.team_id), mBadges, mCal, mv[1], mPulse, mv[0], mv[4]] },
+      { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [mHero, mday, nextCard(memberNext(row, ro.ok ? me : null)), adSlotCard(), ...(() => { const sc = startCard(); return [sc, myWeekCard(() => !sc.hidden)]; })(), memberTiles(row), mv[2], mStaff, mRun, mOpp, matchStaffCard(row.team_id), mChs, mHft, awardsCard(row.team_id), mBadges, mCal, mv[1], mPulse, mv[0], mv[4]] },
       { key: 'journey', label: 'رحلتي', icon: 'route', nodes: [themeCard(), journeyCard(), pledgeCard(), deedCard(), surahCard(), myMilestonesCard(), myHonoursCard(), attendMineCard(), teamBoardCard(row.team_id), raceCard(row.team_id), mPoints, honorsCard(), certCard(false), toolsCard(false)] },
       feedGroup(),
       albumsGroup({}),
@@ -6763,7 +6769,7 @@
     const pExtra = k0 ? [staffCard(k0.team_id), runCard(k0.team_id, k0.team_name), oppCard(k0.team_id, k0.team_name), chessCard(k0.team_id, k0.team_name), hifzTeamCard(k0.team_id), badgesCard({ teamId: k0.team_id, teamName: k0.team_name, status: k0.team_status }),
       calCard({ teamId: k0.team_id, teamName: k0.team_name, teamStatus: k0.team_status })] : [];
     const pPulse = pulseCard(), pPoints = pointsCard();
-    const home = [pHero, linkWaitCard(), mday, nextCard(parentNext(kids)), parentTiles(kids), kids.length ? themeCard() : null, kids.length ? surveyCard() : null, kids.length ? childJourneyCard() : null, kids.length ? parentWeekCard() : null, kids.length ? myHonoursCard() : null, kids.length ? attendMineCard() : null, kids.length ? matchStaffCard(kids[0].team_id) : null, kids.length ? awardsCard(kids[0].team_id) : null, kids.length ? raceCard(kids[0].team_id) : null, ...pExtra, scoresCard(), pPulse, announceFeed()];
+    const home = [pHero, linkWaitCard(), mday, nextCard(parentNext(kids)), adSlotCard(), parentTiles(kids), kids.length ? themeCard() : null, kids.length ? surveyCard() : null, kids.length ? childJourneyCard() : null, kids.length ? parentWeekCard() : null, kids.length ? myHonoursCard() : null, kids.length ? attendMineCard() : null, kids.length ? matchStaffCard(kids[0].team_id) : null, kids.length ? awardsCard(kids[0].team_id) : null, kids.length ? raceCard(kids[0].team_id) : null, ...pExtra, scoresCard(), pPulse, announceFeed()];
     const nodes = home, games = [];
     const boxes = [];
     if (!kids.length) nodes.push(h('p', { class: 'a-empty a-card', text: 'لم تربط أي ابن أو ابنة بعد. اكتب رمز الفريق واسم الطفل أدناه.' }));
@@ -6790,7 +6796,7 @@
       { key: 'matches', label: 'المباريات والمشاريع', icon: 'trophy', one: true, nodes: games.concat([placesCard()]) },
       { key: 'link', label: 'ربط ابن أو ابنة', icon: 'user-check', nodes: [link, guardianSeekCard('gseek')] },
       { key: 'guide', label: 'المسابقة والنقاط', icon: 'route', nodes: [journeyCard(), pPoints, honorsCard(), kids.length ? certCard(false) : null, toolsCard(false)] },
-      libraryGroup()]);
+      libraryGroup(), adsGroup()]);
     startSchedule(boxes);
     if (mday) mday.start();
     [pHero, pPulse, pPoints, ...pExtra].forEach(x => x.start());
@@ -7539,7 +7545,7 @@
         const r = await YB.rpc('yb_place_save', { p: { id: p ? p.id : null, name, address: ad.input.value.trim(), map_url: map, kind: kd.value, note: nt.input.value.trim() } });
         if (!r.ok || !r.data || !r.data.ok) {
           if (r && sessionLost(r)) return;
-          const e = r.data && r.data.error;
+          const e = (r.data && r.data.error) || r.error;
           return showErr(f, e === 'duplicate' ? 'يوجد مكان بهذا الاسم.' : e === 'bad_link' ? 'رابط الخريطة غير مقبول.' : errMsg(r.ok ? { error: e } : r), nm.input);
         }
         D.editing = null;
@@ -7577,7 +7583,7 @@
   const ALB_STATUS = { draft: ['مسودة', 'muted'], pending: ['بانتظار مراجعة الإدارة', 'sun'], published: ['منشور', 'ok'], hidden: ['أخفته الإدارة', 'bad'] };
   const ALB_ERR = { empty: 'أضف صورة واحدة على الأقل أولًا.', wrong_status: 'تغيّرت حالة الألبوم. حدّث القائمة.', too_many: 'بلغ الحد: 20 ألبومًا للفريق، و300 صورة للألبوم.',
     reason_required: 'اكتب سبب الإعادة (3 أحرف على الأقل).', duplicate: 'هذه الصورة موجودة في الألبوم.' };
-  const albErr = r => { const e = r && r.data && r.data.error; return ALB_ERR[e] || errMsg(r && r.ok ? { error: e } : r); };
+  const albErr = r => { const e = (r && r.data && r.data.error) || (r && r.error); return ALB_ERR[e] || errMsg(r && r.ok ? { error: e } : r); };
   const albOk = r => !!(r && r.ok && r.data && r.data.ok);
   function albumsDesk(fk, opt) {
     const o = opt || {};
@@ -7919,6 +7925,282 @@
     return { key: 'library', label: 'المكتبة', icon: 'book-open', one: true, nodes: [S.library.el] };
   }
 
+  /* ------------------------------------------------------------------ 0028: paid ad spots */
+  const AD_PLACES = [['home', 'الصفحة الرئيسية', 'يراه كل زائر للموقع'], ['tournament', 'صفحة البطولة', 'تحت الجدول والنتائج، حيث تتابع الأسر المباريات'],
+    ['account', 'داخل الحسابات', 'بطاقة صغيرة في لوحات القادة والأعضاء والأسر']];
+  const AD_PLACE = Object.fromEntries(AD_PLACES.map(p => [p[0], p[1]]));
+  const AD_STATUS = { pending: ['بانتظار الدفع', 'sun'], paid: ['دُفع، بانتظار موافقة الإدارة', 'brand'], approved: ['معتمد', 'ok'], rejected: ['مرفوض', 'bad'],
+    stopped: ['أُوقف', 'bad'], cancelled: ['سُحب', 'muted'] };
+  const AD_ERR = { bad_date: 'اختر يومًا أول من اليوم فصاعدًا، ويومًا أخيرًا بعده (90 يومًا على الأكثر).', bad_time: 'اختر ساعة البدء وساعة الانتهاء، والانتهاء بعد البدء.',
+    bad_link: 'الرابط غير مقبول: الصق رابط https كاملًا. روابط مجموعات المحادثة غير مسموحة.', bad_photo: 'الصورة لم تُرفع كما يجب. اخترها من جديد.',
+    not_paid: 'لا يُعتمد الإعلان قبل تسجيل الدفع.', wrong_status: 'تغيّرت حالة الإعلان. حدّث القائمة.', reason_required: 'اكتب سبب الرفض (3 أحرف على الأقل).',
+    too_many_requests: 'لديك 5 إعلانات تنتظر. انتظر حتى يُبتّ في أحدها.' };
+  const adErr = r => { const e = (r && r.data && r.data.error) || (r && r.error); return AD_ERR[e] || errMsg(r && r.ok ? { error: e } : r); };
+  const adOk = r => !!(r && r.ok && r.data && r.data.ok);
+  const AD_BUCKET = 'yanabee-ads';
+  const money = (n, cur) => `${Number(n || 0).toLocaleString('ar-u-nu-latn', { maximumFractionDigits: 2 })}${cur ? ' ' + cur : ''}`;
+  // the same price rule as the server (yb_ad_price): a whole day, or hours x the hour price but not more than a day
+  function adPrice(cfg, places, d1, d2, t1, t2) {
+    if (!cfg || !d1 || !d2 || d2 < d1) return null;
+    const days = Math.round((new Date(d2 + 'T12:00:00Z') - new Date(d1 + 'T12:00:00Z')) / 864e5) + 1;
+    let hrs = null;
+    if (t1 && t2) { const [a, b] = [t1, t2].map(t => { const [x, y] = t.split(':').map(Number); return x * 60 + y; }); if (b <= a) return null; hrs = Math.ceil((b - a) / 60); }
+    let one = 0;
+    places.forEach(pl => {
+      const p = (cfg.prices || {})[pl] || {}, day = Number(p.day) || 0, hr = Number(p.hour) || 0;
+      one += hrs === null ? day : day > 0 ? Math.min(day, hrs * hr) : hrs * hr;
+    });
+    return Math.round(one * days * 100) / 100;
+  }
+  const adWhen = a => [a.start_date === a.end_date ? arDate(a.start_date) : `${arDate(a.start_date)} – ${arDate(a.end_date)}`,
+    a.start_time ? `من ${a.start_time} إلى ${a.end_time} كل يوم` : 'طوال اليوم', a.repeat_mode === 'once' ? 'مرة واحدة في اليوم لكل زائر' : 'كلما فُتحت الصفحة'].join(' · ');
+
+  // one ad as visitors see it, clearly labelled «إعلان»
+  function adView(a, slot) {
+    const img = h('span', { class: 'a-ad-img', hidden: true });
+    if (a.image) photoUrls([a.image], AD_BUCKET).then(u => { if (u[a.image]) { img.replaceChildren(h('img', { src: u[a.image], alt: '' })); img.hidden = false; } });
+    const lk = safeHref(a.link);
+    return h('aside', { class: 'a-card a-ad', 'aria-label': 'إعلان: ' + a.advertiser, 'data-ad': a.id, 'data-ad-slot': slot },
+      h('span', { class: 'a-ad-tag', text: 'إعلان' }), img,
+      h('div', { class: 'a-ad-t' }, h('small', { text: a.advertiser }), h('b', { text: a.title }), a.body ? h('p', { text: a.body }) : null,
+        lk ? h('a', { href: lk, target: '_blank', rel: 'sponsored noopener noreferrer', class: 'a-ad-l', 'data-fk': 'adl-' + a.id }, icon('arrow-left'), h('span', { text: 'زيارة' })) : null));
+  }
+  // «once a day» ads: remembered on this device only, in the dashboard's own key (a convenience, not a count)
+  function adPick(list) {
+    const st = dashStore.get(), seen = st.ad || {}, today = isoDay(new Date());
+    const a = (list || []).find(x => x.repeat_mode !== 'once' || seen[x.id] !== today);
+    if (a && a.repeat_mode === 'once') {
+      const keep = {};
+      Object.keys(seen).forEach(k => { if (seen[k] === today) keep[k] = today; });
+      keep[a.id] = today; st.ad = keep; dashStore.set(st);
+    }
+    return a || null;
+  }
+  // the ad spot inside the accounts: nothing shows when there is no ad now
+  function adSlotCard() {
+    const el = h('div', { class: 'a-ad-slot', hidden: true, 'data-ad-slot-account': '' });
+    Promise.resolve(YB.rpc('yb_ads_live', { place: 'account' })).then(r => {
+      const a = r && r.ok && Array.isArray(r.data) ? adPick(r.data) : null;
+      if (!a) return;
+      put(el, adView(a, 'account'));
+      el.hidden = false;
+    }).catch(() => {});
+    return el;
+  }
+
+  // the ad form: a grown-up asks for an ad; the admin also enters one for a business without an account
+  function adForm(fk, cfg, admin, done) {
+    const P = { places: new Set(['home']), timed: false, repeat: 'always' };
+    const adv = field({ label: 'اسم الجهة المعلنة', name: fk + '-adv', required: true, max: 80, placeholder: 'مثال: مكتبة النور' });
+    const ct = admin ? field({ label: 'رقم التواصل مع الجهة (للإدارة فقط)', name: fk + '-ct', max: 80, dir: 'ltr', mode: 'tel' }) : null;
+    const ti = field({ label: 'عنوان الإعلان', name: fk + '-title', required: true, max: 80, placeholder: 'مثال: خصم 20% على المصاحف' });
+    const bid = uid('adb');
+    const bd = h('textarea', { id: bid, rows: 2, maxLength: 240, 'data-fk': fk + '-body', placeholder: 'سطر أو سطران عن العرض (اختياري)' });
+    const lk = field({ label: 'رابط (اختياري)', name: fk + '-link', type: 'url', dir: 'ltr', max: 300, placeholder: 'https://…' });
+    const today = isoDay(new Date());
+    const d1 = field({ label: 'أول يوم', name: fk + '-d1', type: 'date', required: true, dir: 'ltr', value: today });
+    const d2 = field({ label: 'آخر يوم', name: fk + '-d2', type: 'date', required: true, dir: 'ltr', value: today });
+    const t1 = field({ label: 'من الساعة', name: fk + '-t1', type: 'time', dir: 'ltr', value: '18:00' });
+    const t2 = field({ label: 'إلى الساعة', name: fk + '-t2', type: 'time', dir: 'ltr', value: '21:00' });
+    [[adv, 'adv'], [ti, 'title'], [lk, 'link'], [d1, 'd1'], [d2, 'd2'], [t1, 't1'], [t2, 't2']].concat(ct ? [[ct, 'ct']] : []).forEach(([f, k]) => f.input.setAttribute('data-fk', fk + '-' + k));
+    d1.input.min = today; d2.input.min = today;
+    const pid = uid('adp');
+    const pick = h('input', { id: pid, type: 'file', accept: 'image/*', 'data-fk': fk + '-file' });
+    const est = h('p', { class: 'a-ad-est', 'aria-live': 'polite', 'data-ad-est': '' });
+    const timeBox = h('div', { class: 'a-grid2', hidden: true }, t1, t2);
+    const priceOf = pl => { const p = (cfg.prices || {})[pl] || {}; return `${money(p.day, cfg.currency)} لليوم${Number(p.hour) ? ' · ' + money(p.hour, cfg.currency) + ' للساعة' : ''}`; };
+    const places = h('fieldset', { class: 'a-comps' }, h('legend', { text: 'أين يظهر الإعلان؟' }),
+      AD_PLACES.map(([k, l, why]) => {
+        const inp = h('input', { type: 'checkbox', value: k, checked: P.places.has(k), 'data-fk': fk + '-pl-' + k });
+        inp.addEventListener('change', () => { if (inp.checked) P.places.add(k); else P.places.delete(k); calc(); });
+        return h('label', { class: 'a-check a-ad-pl' }, inp, h('span', {}, h('b', { text: l }), h('small', { text: `${why} — ${priceOf(k)}` })));
+      }));
+    const radio = (key, legend, items, cur, on) => {
+      const name = uid('adr');
+      return h('fieldset', { class: 'a-comps' }, h('legend', { text: legend }),
+        items.map(([v, l]) => { const i = h('input', { type: 'radio', name, value: v, checked: cur === v, 'data-fk': `${fk}-${key}-${v}` }); i.addEventListener('change', () => { if (i.checked) on(v); }); return h('label', { class: 'a-check' }, i, h('span', { text: l })); }));
+    };
+    const timing = radio('time', 'متى يظهر كل يوم؟', [['all', 'طوال اليوم'], ['window', 'في وقت محدد كل يوم']], 'all', v => { P.timed = v === 'window'; timeBox.hidden = !P.timed; calc(); });
+    const repeat = radio('rep', 'كم مرة يراه الزائر؟', [['always', 'كلما فتح الصفحة'], ['once', 'مرة واحدة في اليوم']], 'always', v => { P.repeat = v; });
+    function calc() {
+      const n = adPrice(cfg, [...P.places], d1.input.value, d2.input.value, P.timed ? t1.input.value : null, P.timed ? t2.input.value : null);
+      est.textContent = n === null || !P.places.size ? 'اختر مكانًا والأيام لترى السعر.' : `السعر: ${money(n, cfg.currency)}`;
+    }
+    [d1, d2, t1, t2].forEach(f => f.input.addEventListener('input', calc));
+    const prog = h('p', { class: 'a-hint', role: 'status' });
+    const f = h('form', { class: 'a-form a-adform', 'aria-label': admin ? 'إعلان لجهة' : 'طلب إعلان' }, adv, ct, ti,
+      h('div', { class: 'a-f' }, h('label', { for: bid, class: 'a-l', text: 'نص قصير (اختياري)' }), bd), lk,
+      h('div', { class: 'a-f' }, h('label', { for: pid, class: 'a-l', text: 'صورة أو شعار (اختياري)' }), pick),
+      places, h('div', { class: 'a-grid2' }, d1, d2), timing, timeBox, repeat, est,
+      h('p', { class: 'a-hint', text: 'يراجع المشرف كل إعلان. لا يُقبل ما لا يناسب أطفالًا وأسرًا، ولا روابط مجموعات محادثة.' }), prog,
+      h('div', { class: 'a-actions' }, submitBtn(admin ? 'أضف الإعلان' : 'أرسل الطلب', 'send')));
+    calc();
+    bind(f, async () => {
+      const a = adv.input.value.replace(/\s+/g, ' ').trim(), t = ti.input.value.replace(/\s+/g, ' ').trim(), l = lk.input.value.trim();
+      if (a.length < 2) return showErr(f, 'اكتب اسم الجهة المعلنة.', adv.input);
+      if (t.length < 2) return showErr(f, 'اكتب عنوان الإعلان.', ti.input);
+      if (l && !linkOk('website', l)) return showErr(f, AD_ERR.bad_link, lk.input);
+      if (!P.places.size) return showErr(f, 'اختر مكانًا واحدًا على الأقل.', places.querySelector('input'));
+      if (!d1.input.value || !d2.input.value || d2.input.value < d1.input.value) return showErr(f, AD_ERR.bad_date, d1.input);
+      if (P.timed && (!t1.input.value || !t2.input.value || t2.input.value <= t1.input.value)) return showErr(f, AD_ERR.bad_time, t1.input);
+      let image = null;
+      const fl = pick.files && pick.files[0];
+      if (fl) {
+        prog.textContent = 'جارٍ رفع الصورة…';
+        let blob;
+        try { blob = await shrinkPhoto(fl, 900); } catch (e) { prog.textContent = ''; return showErr(f, YB.errorText(e), pick); }
+        image = `${S.uid}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}.jpg`;
+        const u = await YB.upload(AD_BUCKET, image, blob, 'image/jpeg');
+        prog.textContent = '';
+        if (!u.ok) { if (sessionLost(u)) return; return showErr(f, errMsg(u), pick); }
+      }
+      showErr(f, '');
+      const r = await YB.rpc('yb_ad_submit', { p: { advertiser: a, contact: ct ? ct.input.value.trim() : null, title: t, body: bd.value.trim(), link: l, image,
+        places: [...P.places], start_date: d1.input.value, end_date: d2.input.value, start_time: P.timed ? t1.input.value : null, end_time: P.timed ? t2.input.value : null, repeat_mode: P.repeat } });
+      if (!adOk(r)) { if (image) await YB.removeFiles(AD_BUCKET, [image]); if (sessionLost(r)) return; return showErr(f, adErr(r), adv.input); }
+      await done(r.data);
+    });
+    return f;
+  }
+
+  // a grown-up: «أعلن معنا» (the prices, the form, their own ads and how to pay)
+  function adRequestCard() {
+    const el = h('section', { class: 'a-card a-adreq', hidden: true, 'aria-labelledby': 'adq-h', 'data-ad-request': '' });
+    const D = { cfg: null, mine: [], open: false };
+    const live = h('p', { class: 'a-hint', role: 'status' });
+    const tell = t => { live.textContent = t; say(t); };
+    async function load() {
+      const [c, m] = await Promise.all([YB.rpc('yb_ads_config', {}), YB.rpc('yb_ads_mine', {})]);
+      if (!c.ok || !c.data || !c.data.prices) return false;
+      D.cfg = c.data; D.mine = m.ok && Array.isArray(m.data) ? m.data : [];
+      return true;
+    }
+    function paint(focusKey) {
+      const c = D.cfg;
+      put(el, h('h3', { id: 'adq-h' }, icon('megaphone'), h('span', { text: 'أعلن معنا' })),
+        h('p', { class: 'a-lead', text: 'لجهة أو محل يريد أن يصل إلى أسر المسابقة: اختر المكان والأيام والوقت، فيظهر السعر. يُنشر الإعلان بعد أن تتسلّم الإدارة المبلغ وتوافق عليه.' }),
+        h('ul', { class: 'a-ad-prices', 'aria-label': 'الأسعار' }, AD_PLACES.map(([k, l]) => { const p = (c.prices || {})[k] || {};
+          return h('li', {}, h('b', { text: l }), h('span', { text: `${money(p.day, c.currency)} لليوم` }), Number(p.hour) ? h('small', { text: `أو ${money(p.hour, c.currency)} للساعة في وقت محدد` }) : null); })),
+        D.open ? adForm('adq', c, false, async d => { D.open = false; await load(); paint('adq-new'); tell(`أُرسل الطلب. السعر ${money(d.ad.price, d.ad.currency)}. ${d.pay_note || 'تواصل مع إدارة المسابقة للدفع.'}`); })
+          : h('div', { class: 'a-actions' }, btn('اطلب إعلانًا', 'megaphone', 'btn-primary', () => { D.open = true; paint('adq-adv'); }, { 'data-fk': 'adq-new' })),
+        D.mine.length ? h('div', { 'data-ad-mine': '' }, h('h4', { text: 'إعلاناتي' }), h('ul', { class: 'a-ad-l' }, D.mine.map(a => h('li', { class: 'a-ad-i', 'data-my-ad': a.id },
+          h('div', { class: 'a-pl-h' }, h('b', { text: a.title }), chip((AD_STATUS[a.status] || [a.status])[0], (AD_STATUS[a.status] || [])[1])),
+          h('p', { class: 'a-ev-m', text: `${a.places.map(p => AD_PLACE[p]).join('، ')} · ${adWhen(a)}` }),
+          h('p', { class: 'a-ev-m', text: `السعر: ${money(a.price, a.currency)}` }),
+          a.status === 'pending' && c.pay_note ? h('p', { class: 'a-alb-rn', 'data-pay-note': '', text: 'طريقة الدفع: ' + c.pay_note }) : null,
+          a.review_note && (a.status === 'rejected' || a.status === 'stopped') ? h('p', { class: 'a-hint', text: 'ملاحظة الإدارة: ' + a.review_note }) : null,
+          a.status === 'pending' ? h('div', { class: 'a-actions' }, armed(btn('اسحب الطلب', 'x', 'btn-ghost', () => {}, { 'data-fk': 'adq-x-' + a.id }), 'اضغط مرة أخرى للسحب', async () => {
+            const r = await YB.rpc('yb_ad_cancel', { id: a.id });
+            if (!adOk(r)) { if (!sessionLost(r)) tell(adErr(r)); return; }
+            if (r.data.image) await YB.removeFiles(AD_BUCKET, [r.data.image]);
+            await load(); paint('adq-new'); tell('سُحب الطلب.');
+          })) : null)))) : null, live);
+      if (focusKey) { const x = el.querySelector(`[data-fk="${CSS.escape(focusKey)}"]`); if (x) x.focus({ preventScroll: true }); }
+    }
+    load().then(okk => { if (!okk) return; el.hidden = false; paint(); }).catch(() => {});
+    return el;
+  }
+  function adsGroup() {
+    if (!S.adsReq) S.adsReq = adRequestCard();
+    return { key: 'ads', label: 'أعلن معنا', icon: 'megaphone', one: true, nodes: [S.adsReq] };
+  }
+
+  // the admin: prices, the ads waiting for payment, waiting for approval, live and past
+  function adsDesk() {
+    const el = h('section', { class: 'a-card a-adsdesk', 'aria-labelledby': 'ads-h', 'data-ads-desk': '' });
+    const D = { cfg: null, list: [], err: false, adding: false };
+    const live = h('p', { class: 'a-hint', role: 'status', 'data-ads-msg': '' });
+    const tell = t => { live.textContent = t; say(t); };
+    async function load() {
+      const [c, l] = await Promise.all([YB.rpc('yb_ads_config', {}), YB.rpc('yb_ads_admin', {})]);
+      if (!c.ok || !l.ok) { D.err = true; return; }
+      D.err = false; D.cfg = c.data; D.list = Array.isArray(l.data) ? l.data : [];
+    }
+    async function act(rpcName, args, okText, focusKey) {
+      const r = await YB.rpc(rpcName, args);
+      if (!adOk(r)) { if (!sessionLost(r)) tell(adErr(r)); return; }
+      await load(); paint(focusKey); tell(okText);
+    }
+    function settings() {
+      const c = D.cfg, ins = {};
+      const rows = AD_PLACES.map(([k, l]) => {
+        const p = (c.prices || {})[k] || {};
+        const dI = field({ label: `${l}: سعر اليوم`, name: 'adp-d-' + k, type: 'number', mode: 'decimal', value: String(Number(p.day) || 0) });
+        const hI = field({ label: `${l}: سعر الساعة`, name: 'adp-h-' + k, type: 'number', mode: 'decimal', value: String(Number(p.hour) || 0), hint: 'لإعلان يظهر في وقت محدد كل يوم؛ لا يتجاوز سعر اليوم.' });
+        [dI, hI].forEach(x => { x.input.min = '0'; x.input.step = '0.5'; });
+        dI.input.setAttribute('data-fk', 'adp-d-' + k); hI.input.setAttribute('data-fk', 'adp-h-' + k);
+        ins[k] = [dI, hI];
+        return h('div', { class: 'a-grid2' }, dI, hI);
+      });
+      const cur = field({ label: 'العملة', name: 'adp-cur', max: 20, value: c.currency || '', placeholder: 'مثال: ريال' });
+      const nid = uid('apn');
+      const note = h('textarea', { id: nid, rows: 2, maxLength: 500, 'data-fk': 'adp-note', placeholder: 'مثال: حوّل المبلغ إلى حساب الجمعية ثم أرسل الإيصال لمشرف المسابقة.' });
+      note.value = c.pay_note || '';
+      cur.input.setAttribute('data-fk', 'adp-cur');
+      const f = h('form', { class: 'a-form', 'aria-label': 'أسعار الإعلانات' }, rows, cur,
+        h('div', { class: 'a-f' }, h('label', { for: nid, class: 'a-l', text: 'طريقة الدفع (تظهر للمعلن)' }), note),
+        h('div', { class: 'a-actions' }, submitBtn('احفظ الأسعار', 'check')));
+      bind(f, async () => {
+        const prices = {};
+        for (const k of Object.keys(ins)) { const d = Number(ins[k][0].input.value), hr = Number(ins[k][1].input.value); if (!(d >= 0) || !(hr >= 0)) return showErr(f, 'الأسعار أرقام من صفر فما فوق.', ins[k][0].input); prices[k] = { day: d, hour: hr }; }
+        const r = await YB.rpc('yb_ads_config_set', { p: { prices, currency: cur.input.value.trim(), pay_note: note.value.trim() } });
+        if (!adOk(r)) { if (sessionLost(r)) return; return showErr(f, adErr(r)); }
+        await load(); paint('ads-set'); tell('حُفظت الأسعار.');
+      });
+      return h('details', { class: 'a-fold', open: !Object.values(c.prices || {}).some(p => Number(p.day) || Number(p.hour)) },
+        h('summary', { 'data-fk': 'ads-set', text: 'الأسعار وطريقة الدفع' }), f);
+    }
+    function item(a) {
+      const st = AD_STATUS[a.status] || [a.status, 'muted'];
+      const acts = [];
+      if (a.status === 'pending') {
+        const rid = uid('adr');
+        const ref = h('input', { id: rid, type: 'text', maxLength: 80, class: 'a-in', 'data-fk': 'adref-' + a.id, placeholder: 'رقم الإيصال أو «نقدًا»' });
+        acts.push(h('div', { class: 'a-alb-ret' }, h('label', { for: rid, class: 'a-l', text: 'تسلّمت المبلغ؟' }), ref,
+          btn('سجّل الدفع', 'check', 'btn-primary', () => act('yb_ad_paid', { id: a.id, paid: true, ref: ref.value.trim() || null }, 'سُجّل الدفع. يمكنك الآن الموافقة على الإعلان.', 'adok-' + a.id), { 'data-fk': 'adpay-' + a.id })),
+          h('p', { class: 'a-hint', text: 'لا تظهر «وافق وانشر» قبل تسجيل الدفع.' }));
+      }
+      if (a.status === 'paid') acts.push(h('div', { class: 'a-actions' },
+        btn('وافق وانشر', 'check', 'btn-primary', () => act('yb_ad_review', { id: a.id, action: 'approve', note: null }, 'اعتُمد الإعلان، ويظهر في أيامه وساعاته.', 'ads-set'), { 'data-fk': 'adok-' + a.id }),
+        btn('لم يُدفع بعد', 'repeat', 'btn-ghost', () => act('yb_ad_paid', { id: a.id, paid: false, ref: null }, 'أُعيد الإعلان إلى «بانتظار الدفع».', 'adpay-' + a.id), { 'data-fk': 'adunpay-' + a.id })));
+      if (a.status === 'pending' || a.status === 'paid') {
+        const wid = uid('adw');
+        const why = h('input', { id: wid, type: 'text', maxLength: 300, class: 'a-in', 'data-fk': 'adwhy-' + a.id, placeholder: 'سبب الرفض' });
+        acts.push(h('div', { class: 'a-alb-ret' }, h('label', { for: wid, class: 'a-l', text: 'لا يناسب؟' }), why,
+          btn('ارفض', 'x', 'btn-ghost btn-danger', () => act('yb_ad_review', { id: a.id, action: 'reject', note: why.value.trim() }, 'رُفض الإعلان، ووصل السبب لصاحبه.', 'ads-set'), { 'data-fk': 'adno-' + a.id })));
+      }
+      if (a.status === 'approved') acts.push(h('div', { class: 'a-actions' }, armed(btn('أوقف الإعلان', 'x', 'btn-ghost btn-danger', () => {}, { 'data-fk': 'adstop-' + a.id }), 'اضغط مرة أخرى للإيقاف',
+        () => act('yb_ad_review', { id: a.id, action: 'stop', note: null }, 'أُوقف الإعلان.', 'ads-set'))));
+      return h('li', { class: 'a-ad-i', 'data-admin-ad': a.id },
+        h('div', { class: 'a-pl-h' }, h('b', { text: `${a.advertiser}: ${a.title}` }), chip(st[0], st[1])),
+        a.body ? h('p', { class: 'a-hint', text: a.body }) : null,
+        h('p', { class: 'a-ev-m', text: `${a.places.map(p => AD_PLACE[p]).join('، ')} · ${adWhen(a)}` }),
+        h('p', { class: 'a-ev-m', text: [`السعر: ${money(a.price, a.currency)}`, a.paid_ref ? 'الإيصال: ' + a.paid_ref : null, a.owner_name ? 'طلبه: ' + a.owner_name : null, a.contact ? 'التواصل: ' + a.contact : null].filter(Boolean).join(' · ') }),
+        safeHref(a.link) ? h('p', { class: 'a-hint' }, h('a', { href: a.link, target: '_blank', rel: 'noopener noreferrer', dir: 'ltr', text: a.link })) : null,
+        a.review_note ? h('p', { class: 'a-hint', text: 'ملاحظة: ' + a.review_note }) : null, acts);
+    }
+    function paint(focusKey) {
+      const head = h('h3', { id: 'ads-h' }, icon('megaphone'), h('span', { text: 'الإعلانات المدفوعة' }));
+      if (D.err) { put(el); el.hidden = true; return; }
+      el.hidden = false;
+      if (!D.cfg) { put(el, head, skeleton()); return; }
+      const g = k => D.list.filter(a => k.includes(a.status));
+      const today = isoDay(new Date());
+      const liveNow = g(['approved']).filter(a => a.end_date >= today), past = D.list.filter(a => ['rejected', 'stopped', 'cancelled'].includes(a.status) || (a.status === 'approved' && a.end_date < today));
+      const sec = (title, list, key) => list.length ? h('div', { class: 'a-ads-g', 'data-ads-group': key }, h('h4', { text: `${title} (${list.length})` }), h('ul', { class: 'a-ad-l' }, list.map(item))) : null;
+      put(el, head,
+        h('p', { class: 'a-lead', text: 'أماكن الإعلان: الصفحة الرئيسية، وصفحة البطولة، وداخل الحسابات. يظهر الإعلان في أيامه وساعاته فقط، وعليه كلمة «إعلان». لا يُعتمد قبل أن تسجّل أنك تسلّمت المبلغ.' }),
+        settings(),
+        D.adding ? adForm('ada', D.cfg, true, async () => { D.adding = false; await load(); paint('ada-new'); tell('أُضيف الإعلان بانتظار الدفع.'); })
+          : h('div', { class: 'a-actions' }, btn('إعلان لجهة بلا حساب', 'plus-square', 'btn-ghost', () => { D.adding = true; paint('ada-adv'); }, { 'data-fk': 'ada-new' })),
+        sec('بانتظار الدفع', g(['pending']), 'pending'), sec('دُفع، بانتظار موافقتك', g(['paid']), 'paid'), sec('معتمدة (الآن أو قادمة)', liveNow, 'live'),
+        past.length ? h('details', { class: 'a-past' }, h('summary', { text: `منتهية أو مرفوضة (${past.length})` }), h('ul', { class: 'a-ad-l' }, past.map(item))) : null,
+        D.list.length ? null : h('p', { class: 'a-empty', text: 'لا إعلانات بعد.' }), live);
+      if (focusKey) { const x = el.querySelector(`[data-fk="${CSS.escape(focusKey)}"]`); if (x) x.focus({ preventScroll: true }); }
+    }
+    return { el, start: async () => { paint(); await load(); paint(); } };
+  }
+
   /* --- the leader handover (yb_transfer_team), from «الأشخاص» */
   // the box stays empty until it is opened (the candidate list names other people)
   function transferBox(p, team) {
@@ -8121,7 +8403,7 @@
     if (S.dashObs) { S.dashObs.disconnect(); S.dashObs = null; }
     if (S.dashMo) { S.dashMo.disconnect(); S.dashMo = null; }
     if (S.mdays) { Object.values(S.mdays).forEach(f => f()); S.mdays = null; }
-    S.boardP = null; S.stylesP = null; S.subsP = null; S.eventsP = null; S.journeyP = null; S.tbP = null; S.pastP = null; S.staffP = null; J.subs = []; J.warned = 0; S.sh = null; S.feed = null; S.albums = null; S.library = null; PL.p = null; PL.list = null; S.lastGroups = null; S.myColor = null;
+    S.boardP = null; S.stylesP = null; S.subsP = null; S.eventsP = null; S.journeyP = null; S.tbP = null; S.pastP = null; S.staffP = null; J.subs = []; J.warned = 0; S.sh = null; S.feed = null; S.albums = null; S.library = null; S.adsReq = null; PL.p = null; PL.list = null; S.lastGroups = null; S.myColor = null;
     document.documentElement.classList.remove('is-dash');
     S.modeSet = null;
     S.focusNext = !!opts.focus;

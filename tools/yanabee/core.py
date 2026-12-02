@@ -544,6 +544,13 @@ def teams_strip():
             f'<ul class="ybt-g" data-yb-places-list></ul></div></section>')
 
 
+def ad_strip(place):
+    """A paid ad spot (migration 0028): js/yb-public.js shows one approved ad for this place, labelled «إعلان»;
+    hidden when there is none."""
+    return (f'<section class="yb-ad" data-yb-ads="{place}" hidden aria-label="إعلان"><div class="wrap">'
+            f'<div class="ybad" data-yb-ads-box></div></div></section>')
+
+
 def library_strip():
     """«المكتبة» (migration 0027): the books and links the admin made public; js/yb-public.js fills it."""
     return (f'<section class="yb-news yb-pub" data-yb-library hidden aria-labelledby="ybl-h"><div class="wrap">'

@@ -44,3 +44,13 @@
 .ybt-a{display:inline-flex;align-items:center;min-height:44px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);color:var(--brand);font-weight:700;text-decoration:none;overflow-wrap:anywhere}
 .ybt-a:hover{border-color:var(--brand)}
 .ybl-t{border:0;padding:4px 0;text-decoration:underline;text-underline-offset:3px}
+/* 0028: a paid ad spot */
+.yb-ad{padding:10px 0}
+.ybad-c{position:relative;display:flex;gap:14px;align-items:center;padding:14px 16px;border-radius:14px;background:var(--surface);border:1px dashed var(--line)}
+.ybad-tag{position:absolute;top:8px;inset-inline-end:12px;font-size:.75rem;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2)}
+.ybad-img{width:96px;height:96px;object-fit:cover;border-radius:12px;flex:none}
+.ybad-t{display:flex;flex-direction:column;gap:3px;min-width:0;padding-inline-end:56px}
+.ybad-adv{color:var(--ink-2)}
+.ybad-title{font-size:1.05rem;overflow-wrap:anywhere}
+.ybad-b{margin:0;color:var(--ink-2);line-height:1.7;overflow-wrap:anywhere}
+.ybad-l{align-self:flex-start}

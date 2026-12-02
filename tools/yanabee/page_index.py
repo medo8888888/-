@@ -8,7 +8,7 @@ goal, growth phases and impact index exactly as written (so nothing in the docum
 """
 import art
 import wow_gallery
-from core import PLATFORM as P, btn, cta, ic, logo, library_strip, news_strip, page, projects_strip, strip_colon, t
+from core import PLATFORM as P, ad_strip, btn, cta, ic, logo, library_strip, news_strip, page, projects_strip, strip_colon, t
 from docpage import STATUS
 
 
@@ -297,7 +297,7 @@ INTRO = f'''<div class="intro" id="intro" aria-hidden="true"><canvas class="intr
 
 
 def build():
-    body = (INTRO + hero() + comp_band() + news_strip() + projects_strip() + library_strip() + how() + teams() + behind() + road() + quran() + try_it() + document()
+    body = (INTRO + hero() + comp_band() + news_strip() + ad_strip('home') + projects_strip() + library_strip() + how() + teams() + behind() + road() + quran() + try_it() + document()
             + cta(t(P.meta['title']), 'اسأل المساعد عن أي تفصيل، أو ابحث في الفرق والمحاور والمؤشرات.',
                   f'<button type="button" class="btn btn-primary" data-open-chat>{ic("sparkles")}<span>اسأل مساعد ينابيع</span></button>'
                   f'<button type="button" class="btn btn-ghost" data-open-search>{ic("search")}<span>ابحث في الموقع</span></button>'))

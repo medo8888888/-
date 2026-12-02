@@ -264,6 +264,7 @@ class Fake {
     const B = 'yanabee-submissions';
     if (c.bad) return c.bad;
     if (p.includes('yanabee-albums') || p.includes('yanabee-library')) return this.c27store(method, p, body, c);
+    if (p.includes('yanabee-ads')) return this.c28store(method, p, body, c);
     if (p.includes('yanabee-logos')) {   // 0014: <team>/<file>, the team's leader or the admin; signed-in people read
       const LB = 'yanabee-logos', deny = { status: 400, body: { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' } };
       if (!c.uid) return deny;
@@ -489,6 +490,84 @@ class Fake {
     return deny();
   }
 
+  /* ---- migration 0028: paid ad spots. Off unless a test sets c28. ---- */
+  c28init() { if (!this.ads) { this.ads = []; this.adObjs = new Map(); this.adCfg = { prices: { home: { day: 0, hour: 0 }, tournament: { day: 0, hour: 0 }, account: { day: 0, hour: 0 } }, currency: '', pay_note: '', tz: 'Asia/Riyadh' }; } }
+  c28price(places, d1, d2, t1, t2) {
+    const days = Math.round((new Date(d2 + 'T12:00:00Z') - new Date(d1 + 'T12:00:00Z')) / 864e5) + 1;
+    let hrs = null;
+    if (t1 && t2) { const m = t => { const [x, y] = t.split(':').map(Number); return x * 60 + y; }; hrs = Math.ceil((m(t2) - m(t1)) / 60); }
+    let one = 0;
+    places.forEach(pl => { const p = this.adCfg.prices[pl] || {}, d = +p.day || 0, h = +p.hour || 0; one += hrs === null ? d : d > 0 ? Math.min(d, hrs * h) : hrs * h; });
+    return Math.round(one * days * 100) / 100;
+  }
+  c28rpc(name, body, c) {
+    if (!this.c28) return err(404, 'PGRST202', 'Could not find the function public.' + name);
+    this.c28init();
+    const ok = d => ({ status: 200, body: d }), no = e => ok({ ok: false, error: e });
+    const admin = c.role === 'admin', me = c.uid, raise = () => err(403, '42501', 'permission_denied');
+    const pub = a => ({ id: a.id, advertiser: a.advertiser, title: a.title, body: a.body, link: a.link, image: a.image, places: [...a.places], start_date: a.start_date, end_date: a.end_date,
+      start_time: a.start_time, end_time: a.end_time, repeat_mode: a.repeat_mode, price: a.price, currency: a.currency, status: a.status, review_note: a.review_note, created_at: a.created_at, mine: a.owner === me });
+    const today = new Date().toISOString().slice(0, 10);
+    if (name === 'yb_ads_live') {
+      const hm = new Date().toTimeString().slice(0, 5);
+      return ok(this.ads.filter(a => a.status === 'approved' && a.places.includes(body.place) && (body.place !== 'account' || me) && today >= a.start_date && today <= a.end_date
+        && (!a.start_time || (hm >= a.start_time && hm <= a.end_time))).map(a => ({ id: a.id, advertiser: a.advertiser, title: a.title, body: a.body, link: a.link, image: a.image, repeat_mode: a.repeat_mode })));
+    }
+    if (name === 'yb_ads_config') return ok(JSON.parse(JSON.stringify(this.adCfg)));
+    if (name === 'yb_ads_config_set') { if (!admin) return raise(); const p = body.p || {}; Object.assign(this.adCfg, { prices: p.prices, currency: p.currency || '', pay_note: p.pay_note || '' }); return ok({ ok: true }); }
+    if (name === 'yb_ads_mine') return ok(this.ads.filter(a => a.owner === me).map(pub));
+    if (name === 'yb_ads_admin') { if (!admin) return raise(); return ok(this.ads.map(a => ({ ...pub(a), contact: a.contact, paid_ref: a.paid_ref, owner_name: (this.profiles.find(x => x.id === a.owner) || {}).full_name || null }))); }
+    if (name === 'yb_ad_submit') {
+      const pr = this.profiles.find(x => x.id === me) || {};
+      if (!['leader', 'parent', 'officer', 'admin'].includes(pr.role)) return raise();
+      const p = body.p || {};
+      if (String(p.advertiser || '').trim().length < 2 || String(p.title || '').trim().length < 2 || !Array.isArray(p.places) || !p.places.length) return no('invalid_data');
+      if (!p.start_date || !p.end_date || p.end_date < p.start_date || p.start_date < today) return no('bad_date');
+      if (!!p.start_time !== !!p.end_time || (p.start_time && p.end_time <= p.start_time)) return no('bad_time');
+      if (p.image && (!this.adObjs.has(p.image) || !p.image.startsWith(me + '/'))) return no('bad_photo');
+      const a = { id: this.uid(), owner: me, advertiser: p.advertiser.trim(), contact: admin ? p.contact || null : null, title: p.title.trim(), body: p.body || null, link: p.link || null, image: p.image || null,
+        places: [...new Set(p.places)], start_date: p.start_date, end_date: p.end_date, start_time: p.start_time || null, end_time: p.end_time || null, repeat_mode: p.repeat_mode || 'always',
+        price: this.c28price(p.places, p.start_date, p.end_date, p.start_time, p.end_time), currency: this.adCfg.currency, status: 'pending', paid_ref: null, review_note: null, created_at: this.now() };
+      this.ads.push(a);
+      if (!admin) this.notify(this.profiles.filter(x => x.role === 'admin').map(x => x.id), 'ad_new', { ad_id: a.id, advertiser: a.advertiser, price: a.price, currency: a.currency });
+      return ok({ ok: true, ad: pub(a), pay_note: this.adCfg.pay_note });
+    }
+    const a = this.ads.find(x => x.id === body.id);
+    if (!a) return no('not_found');
+    if (name === 'yb_ad_cancel') { if (a.owner !== me && !admin) return no('not_found'); if (a.status !== 'pending') return no('wrong_status'); a.status = 'cancelled'; return ok({ ok: true, image: a.image }); }
+    if (!admin) return raise();
+    if (name === 'yb_ad_paid') {
+      if (body.paid) { if (a.status !== 'pending') return no('wrong_status'); a.status = 'paid'; a.paid_ref = body.ref || null; if (a.owner && a.owner !== me) this.notify([a.owner], 'ad_paid', { ad_id: a.id, title: a.title }); }
+      else { if (a.status !== 'paid') return no('wrong_status'); a.status = 'pending'; a.paid_ref = null; }
+      return ok({ ok: true });
+    }
+    if (name === 'yb_ad_review') {
+      if (body.action === 'approve') { if (a.status === 'pending') return no('not_paid'); if (a.status !== 'paid') return no('wrong_status'); a.status = 'approved'; }
+      else if (body.action === 'reject') { if (!['pending', 'paid'].includes(a.status)) return no('wrong_status'); if (String(body.note || '').trim().length < 3) return no('reason_required'); a.status = 'rejected'; a.review_note = body.note; }
+      else if (body.action === 'stop') { if (a.status !== 'approved') return no('wrong_status'); a.status = 'stopped'; }
+      else return no('invalid_data');
+      if (a.owner && a.owner !== me) this.notify([a.owner], { approve: 'ad_approved', reject: 'ad_rejected', stop: 'ad_stopped' }[body.action], { ad_id: a.id, title: a.title, note: body.note || null });
+      return ok({ ok: true });
+    }
+    return err(404, 'PGRST202', 'Could not find the function public.' + name);
+  }
+  c28store(method, p, body, c) {
+    const B = 'yanabee-ads', deny = { status: 400, body: { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' } };
+    if (!this.c28) return { status: 400, body: { statusCode: '404', error: 'Bucket not found', message: 'Bucket not found' } };
+    this.c28init();
+    const readOk = x => c.role === 'admin' || (c.uid && x.startsWith(c.uid + '/')) || this.ads.some(a => a.image === x && a.status === 'approved');
+    if (method === 'POST' && p.startsWith(`object/sign/${B}`)) return { status: 200, body: ((body && body.paths) || []).map(x => (this.adObjs.has(x) && readOk(x) ? { path: x, signedURL: `/object/sign/${B}/${x}?token=t-${this.tick}`, error: null } : { path: x, signedURL: null, error: 'not found' })) };
+    if (!c.uid) return deny;
+    if (method === 'POST' && p.startsWith(`object/${B}/`)) {
+      const path = p.slice(`object/${B}/`.length), parts = path.split('/');
+      if (parts.length !== 2 || parts[0] !== c.uid) return deny;
+      this.adObjs.set(path, c.uid);
+      return { status: 200, body: { Key: `${B}/${path}`, Id: this.uid() } };
+    }
+    if (method === 'DELETE' && p === `object/${B}`) { const gone = ((body && body.prefixes) || []).filter(x => this.adObjs.has(x) && (c.role === 'admin' || x.startsWith(c.uid + '/'))); gone.forEach(x => this.adObjs.delete(x)); return { status: 200, body: gone.map(name => ({ name, bucket_id: B })) }; }
+    return { status: 400, body: { statusCode: '404', error: 'not_found', message: 'Object not found' } };
+  }
+
   /* ---- migration 0027: team links, places, albums, the library. Off unless a test sets c27. ---- */
   c27init() {
     if (this.tlinks) return;
@@ -671,6 +750,7 @@ class Fake {
     if (name === 'yb_public_projects') return { status: 200, body: this.subs.filter(x => x.featured && x.status === 'accepted').map(x => ({ id: x.id, team_name: (this.teams.find(t => t.id === x.team_id) || {}).name,
       kind: x.kind, title: x.title, value_text: x.value_text, place: x.place, done_on: x.done_on, summary: x.summary, results: x.results, beneficiaries: x.beneficiaries, photos: [...x.photos], featured_at: x.featured_at })) };   // anon too (0008)
     if (/^yb_(team_links_public|team_links_get|places_list|library_list)$/.test(name)) return this.c27read(name, body || {}, c);
+    if (name === 'yb_ads_live' || (c.uid && /^yb_(ads_config|ads_config_set|ad_submit|ads_mine|ad_cancel|ads_admin|ad_paid|ad_review)$/.test(name))) return this.c28rpc(name, body || {}, c);
     if (!me) return err(401, '42501', `permission denied for function ${name}`);
     const raise = (key, code = 'P0001') => err(code === '42501' ? 403 : 400, code, key);
     if (/^yb_(team_links_set|place_save|place_hide|album_\w+|albums_list|library_save|library_remove)$/.test(name)) return this.c27rpc(name, body || {}, c);
@@ -2613,7 +2693,7 @@ let teamId = '';
   await settle(AD);
   const stateBefore = world.count(/tournament_state/);
   await signInOk(AD, ADMIN.email);
-  check('admin screen: role badge الإدارة, sixteen tabs (الرئيسية first, with الإحصاءات, الأخبار, الجدول, النتائج, المشاريع, التواصل, التحكيم)', (await AD.locator('.a-head .a-badge').innerText()) === 'الإدارة' && /^الرئيسية.*الإحصاءات.*الأخبار.*الجدول/.test((await AD.locator('[role=tab]').allInnerTexts()).join('|').replace(/\s+/g, ' ')) && (await AD.locator('[role=tab]').count()) === 16);
+  check('admin screen: role badge الإدارة, seventeen tabs (الرئيسية first, with الإحصاءات, الأخبار, الجدول, النتائج, المشاريع, التواصل, التحكيم)', (await AD.locator('.a-head .a-badge').innerText()) === 'الإدارة' && /^الرئيسية.*الإحصاءات.*الأخبار.*الجدول/.test((await AD.locator('[role=tab]').allInnerTexts()).join('|').replace(/\s+/g, ' ')) && (await AD.locator('[role=tab]').count()) === 17);
   check('admin load reads the published board once (the home tab\'s numbers) and does not poll it', world.count(/tournament_state/) - stateBefore <= 1);
   const counts = await AD.locator('.a-counters .a-count').allInnerTexts();
   check('counters by status (1 قيد المراجعة, 0 مطلوب تعديل, total 1)', counts.some(c => /^1\s*كل الفرق/.test(c.replace(/\n/g, ' '))) && counts.some(c => /^1\s*قيد المراجعة/.test(c.replace(/\n/g, ' '))) && counts.some(c => /^0\s*مطلوب تعديل/.test(c.replace(/\n/g, ' '))) && counts.some(c => /^0\s*معتمد/.test(c.replace(/\n/g, ' '))));
@@ -2740,7 +2820,7 @@ let memberEmail = 'sara@t.test', parentEmail = 'parent@t.test';
   check('member sees own consent status (received: set by the admin)', /استُلمت موافقة ولي الأمر/.test(mt));
   check('no admin / leader controls on the member screen', !(await M.locator('input[role=switch], form.a-add, button[data-fk=submit], .a-tabs-4').count()));
   const reqs = world.log.filter(l => l.who === world.profileByEmail(memberEmail).id).map(l => l.path.replace('/rest/v1/', ''));
-  check('member screen reads only my_team, my_roster, tournament_state and the own profile (never teams, team_members, profiles list)', reqs.every(r => /^(rpc\/(my_team|join_team|yb_attend_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_journey_me|yb_team_board|yb_my_pledges|yb_week_race|yb_mark_read|yb_my_scores|yb_my_prefs|yb_feed|yb_seek_me|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list)|my_roster|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(reqs)].join());
+  check('member screen reads only my_team, my_roster, tournament_state and the own profile (never teams, team_members, profiles list)', reqs.every(r => /^(rpc\/(my_team|join_team|yb_attend_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_journey_me|yb_team_board|yb_my_pledges|yb_week_race|yb_mark_read|yb_my_scores|yb_my_prefs|yb_feed|yb_seek_me|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live)|my_roster|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(reqs)].join());
   const tour = await M.locator('.a-sched').innerText();
   check('schedule card shows the empty state before the tournament is published', /لم تُنشر بيانات البطولة بعد/.test(tour));
   // second account tries the same name
@@ -2795,7 +2875,7 @@ let memberEmail = 'sara@t.test', parentEmail = 'parent@t.test';
   const chips = await P.locator('.a-child .a-consent .a-chip').allInnerTexts();
   check('two children: one «استُلمت», one «لم تُستلم بعد»; ONE schedule card for the shared team', chips.some(c => /^استُلمت/.test(c)) && chips.some(c => /لم تُستلم/.test(c)) && (await P.locator('.a-sched').count()) === 1);
   const preqs = world.log.filter(l => l.who === world.profileByEmail(parentEmail).id).map(l => l.path.replace('/rest/v1/', ''));
-  check('parent screen reads only my_children, tournament_state and the own profile', preqs.every(r => /^(rpc\/(link_child|yb_link_requests_mine|yb_attend_mine|yb_survey_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_parent_week|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_child_journey|yb_week_race|yb_mark_read|yb_my_scores|yb_my_judging|yb_my_prefs|yb_feed|yb_guardian_seekers|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list)|my_children|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(preqs)].join());
+  check('parent screen reads only my_children, tournament_state and the own profile', preqs.every(r => /^(rpc\/(link_child|yb_link_requests_mine|yb_attend_mine|yb_survey_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_parent_week|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_child_journey|yb_week_race|yb_mark_read|yb_my_scores|yb_my_judging|yb_my_prefs|yb_feed|yb_guardian_seekers|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live|yb_ads_config|yb_ads_mine)|my_children|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(preqs)].join());
   check('parent console clean', P.errs.length === 0, P.errs.join('|'));
   world.P = P;
 }
@@ -3420,7 +3500,7 @@ section('demo mode: why sign up + three demo users, no admin, no backend');
   await S1.goto(`${ORIGIN}/index.html`);
   check('…the cleanup runs on every page (home page too)', await ok(S1.waitForFunction(() => localStorage.getItem('yanabee-session-v1') === null, null, { timeout: 4000 })));
   await S1.waitForLoadState('load'); await sleep(300);   // the home page's status strip asks for the public count after load
-  check('…the home page asked the real backend only for the public team count, the public announcements, the picked projects and the public library, signed out', fake.log.every(l => /yb_registration_stats|\/yb_announcements$|\/rpc\/yb_public_projects$|\/rpc\/yb_library_list$/.test(l.path) && l.who === 'anon'), JSON.stringify(fake.log.map(l => l.path + ':' + l.who)));
+  check('…the home page asked the real backend only for the public team count, the public announcements, the picked projects and the public library, signed out', fake.log.every(l => /yb_registration_stats|\/yb_announcements$|\/rpc\/yb_public_projects$|\/rpc\/yb_library_list$|\/rpc\/yb_ads_live$/.test(l.path) && l.who === 'anon'), JSON.stringify(fake.log.map(l => l.path + ':' + l.who)));
   fake.log = [];   // the demo checks below count requests from here
   await S1.goto(`${ORIGIN}/account.html`); await settle(S1);
   check('with a real backend the page still offers sign-up AND the demo side by side', (await S1.locator('[data-demo]').count()) === 3 && (await S1.locator('#panel-login').isVisible()) && /ليش تنشئ حسابًا؟/.test(await text(S1)));
@@ -4979,7 +5059,7 @@ section('the phone dashboard: a bottom bar like the apps, «المزيد», and 
   await A.waitForSelector('.a-dock [data-dock=teams]', { timeout: 8000 });
   check('admin bar: الرئيسية · الفرق · الأخبار · … · المزيد', (await A.locator('.a-dock .a-dock-b[data-dock]:not([data-dock=bell]):not([data-dock=more])').allInnerTexts()).join('|') === 'الرئيسية|الفرق|الأخبار');
   await A.locator('[data-dock=more]').click();
-  check('«المزيد» lists all 16 admin tabs', (await A.locator('[data-more] .a-more-s').count()) === 16);
+  check('«المزيد» lists all 17 admin tabs', (await A.locator('[data-more] .a-more-s').count()) === 17);
   await A.locator('[data-more] [data-fk=more-people]').click();
   await A.waitForSelector('#ap-people', { timeout: 6000 }).catch(() => {});
   check('a tab from «المزيد» (الأشخاص) opens, and «المزيد» lights up', (await A.locator('#at-people').getAttribute('aria-selected')) === 'true' && await A.locator('[data-dock=more]').evaluate(b => b.classList.contains('on')));
@@ -6887,6 +6967,109 @@ section('team links, places, albums and the library (0027)');
   check('the home page library shows only what the admin made public', /دليل المسابقة/.test(ht) && /تفسير سورة الصف/.test(ht) && !/كتاب للأعضاء/.test(ht) && !/كتاب القائد/.test(ht));
   check('the home page console clean (0027)', H.errs.length === 0, H.errs.join('|'));
   await close(H);
+}
+
+section('paid ad spots (0028): prices, a request, payment before approval, the ad on the pages');
+{
+  const fake = new Fake();
+  fake.c28 = true; fake.t17 = true;
+  fake.addUser({ email: 'boss8@t.test', name: 'المشرف العام', role: 'member' }); fake.setAdmin('boss8@t.test');
+  const par = fake.addUser({ email: 'p8@t.test', name: 'صاحب المكتبة', role: 'parent' });
+  fake.addUser({ email: 'l8@t.test', name: 'قائد الأقمار', role: 'leader' });
+  fake.addUser({ email: 'm8@t.test', name: 'عضو الأقمار', role: 'member' });
+  fake.seedTeam({ leaderEmail: 'l8@t.test', name: 'الأقمار', status: 'approved', members: Array.from({ length: 5 }, (_, i) => ({ name: `عضو الأقمار ${i + 1}`, age: 12, consent: 'received' })) });
+  fake.teams.forEach(t => { t.waitlist = false; });
+  const mem = fake.members.find(m => m.full_name === 'عضو الأقمار 1'); mem.user_id = fake.profileByEmail('m8@t.test').id;
+  fake.c28init();
+  const txt = async l => (await l.innerText()).replace(/\s+/g, ' ');
+  const until = async (pg, f) => { for (let i = 0; i < 80 && !f(); i++) await pg.waitForTimeout(100); return f(); };
+  const today = new Date().toISOString().slice(0, 10);
+
+  /* ---- the admin sets the prices ---- */
+  const A = await open(fake, { label: 'c28-admin' });
+  await settle(A); await signInOk(A, 'boss8@t.test');
+  await A.locator('#at-ads').click();
+  const desk = A.locator('[data-ads-desk]');
+  await desk.locator('[data-fk="adp-d-home"]').waitFor({ timeout: 8000 });
+  check('«الإعلانات» names the three places and says no approval before payment', /الصفحة الرئيسية، وصفحة البطولة، وداخل الحسابات/.test(await txt(desk)) && /لا يُعتمد قبل أن تسجّل أنك تسلّمت المبلغ/.test(await txt(desk)));
+  await desk.locator('[data-fk="adp-d-home"]').fill('50'); await desk.locator('[data-fk="adp-h-home"]').fill('10');
+  await desk.locator('[data-fk="adp-d-tournament"]').fill('30'); await desk.locator('[data-fk="adp-d-account"]').fill('20');
+  await desk.locator('[data-fk="adp-cur"]').fill('ريال');
+  await desk.locator('[data-fk="adp-note"]').fill('حوّل المبلغ إلى حساب الجمعية ثم أرسل الإيصال للمشرف.');
+  await desk.locator('form[aria-label="أسعار الإعلانات"] button[type=submit]').click();
+  await until(A, () => fake.adCfg.currency === 'ريال');
+  check('the admin saves the price of a day and of an hour for each place, the currency and how to pay', fake.adCfg.prices.home.day === 50 && fake.adCfg.prices.home.hour === 10 && fake.adCfg.prices.tournament.day === 30 && /الإيصال/.test(fake.adCfg.pay_note));
+  check('the admin console clean (prices)', A.errs.length === 0, A.errs.join('|'));
+  await close(A);
+
+  /* ---- a parent asks for an ad ---- */
+  const P = await open(fake, { label: 'c28-parent' });
+  await settle(P); await signInOk(P, 'p8@t.test');
+  const rq = P.locator('[data-ad-request]');
+  await rq.locator('[data-fk="adq-new"]').waitFor({ timeout: 8000 });
+  check('«أعلن معنا» shows the price of each place', /50 ريال لليوم/.test(await txt(rq)) && /30 ريال لليوم/.test(await txt(rq)) && /10 ريال للساعة/.test(await txt(rq)));
+  await rq.locator('[data-fk="adq-new"]').click();
+  await rq.locator('[data-fk="adq-adv"]').fill('مكتبة النور');
+  await rq.locator('[data-fk="adq-title"]').fill('خصم 20% على المصاحف');
+  await rq.locator('[data-fk="adq-link"]').fill('https://maktaba.example.org/offer');
+  await rq.locator('[data-fk="adq-pl-tournament"]').check();
+  check('two places for one day: the price shows at once (50 + 30 = 80)', /السعر: 80 ريال/.test(await txt(rq.locator('[data-ad-est]'))));
+  await rq.locator('[data-fk="adq-time-window"]').check();
+  await rq.locator('[data-fk="adq-t1"]').fill('18:00'); await rq.locator('[data-fk="adq-t2"]').fill('20:00');
+  check('a time window each day: 2 hours on the home page (20) + a whole day on the tournament page… (the hour price there is 0)', /السعر: 20 ريال/.test(await txt(rq.locator('[data-ad-est]'))));
+  await rq.locator('[data-fk="adq-time-all"]').check();
+  await rq.locator('[data-fk="adq-rep-once"]').check();
+  await rq.locator('form[aria-label="طلب إعلان"] button[type=submit]').click();
+  await until(P, () => fake.ads.length === 1);
+  const ad = fake.ads[0];
+  check('«أرسل الطلب» sends it: waiting for payment, priced by the server, once a day per visitor', ad.status === 'pending' && ad.price === 80 && ad.repeat_mode === 'once' && ad.places.join() === 'home,tournament');
+  await rq.locator('[data-pay-note]').waitFor({ timeout: 8000 });
+  check('the parent sees «بانتظار الدفع» and how to pay', /بانتظار الدفع/.test(await txt(rq)) && /حوّل المبلغ إلى حساب الجمعية/.test(await txt(rq.locator('[data-pay-note]'))));
+  check('the admin is told', fake.notes.some(n => n.kind === 'ad_new'));
+  check('the parent console clean (0028)', P.errs.length === 0, P.errs.join('|'));
+  await close(P);
+
+  /* ---- the admin: payment first, then approval ---- */
+  const A2 = await open(fake, { label: 'c28-admin2' });
+  await settle(A2); await signInOk(A2, 'boss8@t.test');
+  await A2.locator('#at-ads').click();
+  const d2 = A2.locator('[data-ads-desk]');
+  await d2.locator(`[data-fk="adpay-${ad.id}"]`).waitFor({ timeout: 8000 });
+  check('waiting for payment there is no «وافق وانشر», only «سجّل الدفع»', (await d2.locator(`[data-fk="adok-${ad.id}"]`).count()) === 0 && /لا تظهر «وافق وانشر» قبل تسجيل الدفع/.test(await txt(d2)));
+  const deny = await A2.evaluate(id => YB.rpc('yb_ad_review', { id, action: 'approve', note: null }).then(r => r.error || (r.data && r.data.error)), ad.id);
+  check('…and the server refuses an approval before payment', deny === 'not_paid' && ad.status === 'pending');
+  await d2.locator(`[data-fk="adref-${ad.id}"]`).fill('إيصال 1043');
+  await d2.locator(`[data-fk="adpay-${ad.id}"]`).click();
+  await until(A2, () => ad.status === 'paid');
+  check('«سجّل الدفع» records the receipt; the asker is told', ad.paid_ref === 'إيصال 1043' && fake.notes.some(n => n.kind === 'ad_paid' && n.user_id === par.id));
+  await d2.locator(`[data-fk="adok-${ad.id}"]`).click();
+  await until(A2, () => ad.status === 'approved');
+  check('then «وافق وانشر» approves it', ad.status === 'approved' && fake.notes.some(n => n.kind === 'ad_approved'));
+  check('the admin console clean (approval)', A2.errs.length === 0, A2.errs.join('|'));
+  await close(A2);
+
+  /* ---- the ad on the pages ---- */
+  const H = await open(fake, { label: 'c28-home', path: 'index.html' });
+  await H.locator('[data-yb-ads="home"]:not([hidden])').waitFor({ timeout: 8000 });
+  const ht = await txt(H.locator('[data-yb-ads="home"]'));
+  check('the home page shows the ad, labelled «إعلان», with its link marked sponsored', /إعلان/.test(ht) && /مكتبة النور/.test(ht) && /خصم 20% على المصاحف/.test(ht) && /sponsored/.test(await H.locator('[data-yb-ads="home"] a').getAttribute('rel')));
+  await H.reload(); await H.waitForTimeout(800);
+  check('a «once a day» ad does not show again on the same device that day', await H.locator('[data-yb-ads="home"]').isHidden());
+  check('the home page console clean (ad)', H.errs.length === 0, H.errs.join('|'));
+  await close(H);
+  const T = await open(fake, { label: 'c28-tour', path: 'tournament.html' });
+  await T.locator('[data-yb-ads="tournament"]:not([hidden])').waitFor({ timeout: 8000 });
+  check('the tournament page shows it too (its second place)', /خصم 20% على المصاحف/.test(await txt(T.locator('[data-yb-ads="tournament"]'))));
+  await close(T);
+  fake.ads.push({ id: fake.uid(), owner: null, advertiser: 'محل الحي', title: 'إعلان داخل الحسابات', body: null, link: null, image: null, places: ['account'], start_date: today, end_date: today,
+    start_time: null, end_time: null, repeat_mode: 'always', price: 20, currency: 'ريال', status: 'approved', created_at: fake.now() });
+  const M = await open(fake, { label: 'c28-member' });
+  await settle(M); await signInOk(M, 'm8@t.test');
+  await M.locator('[data-ad-slot-account]:not([hidden])').waitFor({ timeout: 8000 });
+  check('inside the accounts: the ad card on the overview, labelled «إعلان»', /إعلان داخل الحسابات/.test(await txt(M.locator('[data-ad-slot-account]'))) && /إعلان/.test(await txt(M.locator('[data-ad-slot-account] .a-ad-tag'))));
+  check('a child\'s account has no «أعلن معنا»', (await M.locator('[data-ad-request]').count()) === 0);
+  check('the member console clean (0028)', M.errs.length === 0, M.errs.join('|'));
+  await close(M);
 }
 
 section('security round 2: local fonts, a shared device and signing out when idle, reading the privacy notice, easy passwords');

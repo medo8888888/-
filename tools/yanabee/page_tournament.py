@@ -12,7 +12,7 @@ Words in #tn-words come from content/yanabee/competition.txt through the content
 """
 import json
 
-from core import COMP as C, PAGE_LABEL, news_strip, page, page_hero, results_strip, split_kicker, strip_colon, teams_strip
+from core import COMP as C, PAGE_LABEL, news_strip, page, page_hero, results_strip, split_kicker, strip_colon, teams_strip, ad_strip
 from docpage import STATUS, node_html, sec
 
 PAGE = 'tournament.html'
@@ -80,7 +80,7 @@ def fmt():
 
 
 def build():
-    body = hero() + results_strip() + news_strip() + app() + teams_strip() + fmt()
+    body = hero() + results_strip() + news_strip() + app() + ad_strip('tournament') + teams_strip() + fmt()
     desc = C['c-format'].title
     page(PAGE, PAGE_LABEL[PAGE], body, desc,
          css=('css/comp.css', 'css/tournament.css', 'css/news.css'),

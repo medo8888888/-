@@ -857,3 +857,23 @@ html.a-lock{overflow:hidden}
 .a-lib-a{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:700;color:var(--brand);overflow-wrap:anywhere}
 .a-lib-a .i{width:18px;height:18px;flex:none}
 .a-lib-m{display:flex;gap:6px;flex-wrap:wrap}
+
+/* ---- 0028: paid ad spots ---- */
+.a-ad{position:relative;display:flex;gap:12px;align-items:center;border-style:dashed}
+.a-ad-tag{position:absolute;top:8px;inset-inline-end:10px;font-size:.75rem;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2)}
+.a-ad-img img{width:84px;height:84px;object-fit:cover;border-radius:12px;display:block}
+.a-ad-t{display:flex;flex-direction:column;gap:3px;min-width:0;padding-inline-end:56px}
+.a-ad-t small{color:var(--ink-2)}
+.a-ad-t b{overflow-wrap:anywhere}
+.a-ad-t p{margin:0;color:var(--ink-2);line-height:1.7;overflow-wrap:anywhere}
+.a-ad-l{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--brand);font-weight:700}
+ul.a-ad-l{list-style:none;margin:0;padding:0;display:grid;gap:10px;min-height:0}
+.a-ad-i{padding:12px 14px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);min-width:0}
+.a-ad-prices{list-style:none;margin:8px 0 12px;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.a-ad-prices li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2)}
+.a-ad-prices small{color:var(--ink-2)}
+.a-ad-pl span{display:flex;flex-direction:column;gap:2px}
+.a-ad-pl small{color:var(--ink-2);font-size:.85rem}
+.a-ad-est{margin:6px 0;font-weight:700;font-size:1.05rem}
+.a-ads-g+.a-ads-g{margin-top:14px}
+.a-ads-g h4{margin:14px 0 8px}
