@@ -91,7 +91,7 @@ def csp():
         "style-src 'self' 'unsafe-inline'",
         "font-src 'self' data:",
         "img-src 'self' data: blob: https://*.supabase.co",
-        "media-src 'self' blob: data:",
+        "media-src 'self' blob: data: https://*.supabase.co",   # ad videos (migration 0030), signed links from Storage
         "connect-src 'self' " + SUPABASE_SRC + " https://api.pwnedpasswords.com",
         "worker-src 'self'",
         "manifest-src 'self'",

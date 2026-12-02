@@ -54,3 +54,22 @@
 .ybad-title{font-size:1.05rem;overflow-wrap:anywhere}
 .ybad-b{margin:0;color:var(--ink-2);line-height:1.7;overflow-wrap:anywhere}
 .ybad-l{align-self:flex-start}
+
+/* the side ad spot (migration 0030): a small card at the end of the page; a column in the margin on very wide screens */
+.ybad-side{display:block;max-width:420px;margin:28px auto;padding:0 18px}
+.ybad-side[hidden]{display:none}
+.ybad-x{position:absolute;top:0;inset-inline-end:0;width:44px;height:44px;border:0;background:transparent;color:var(--muted);font-size:1.3rem;line-height:1;cursor:pointer;border-radius:4px}
+.ybad-x:hover{color:var(--ink);background:var(--surface-2)}
+.ybad-x:focus-visible{outline:3px solid var(--brand);outline-offset:-3px}
+.ybad-c .ybad-tag{inset-inline-end:46px}
+.ybad-c{border:1px solid var(--line)!important;border-top:3px solid var(--brand)!important;border-radius:8px!important}
+.ybad-vid{background:#000}
+.ybad-side-c{flex-direction:column;align-items:stretch;padding:14px}
+.ybad-side-c .ybad-img{width:100%;height:auto;aspect-ratio:4/3}
+.ybad-side-c .ybad-t{padding-inline-end:0}
+@media (min-width:1600px){
+  .ybad-side{position:fixed;z-index:30;top:140px;inset-inline-end:16px;width:min(220px,calc((100vw - 1200px) / 2 - 32px));margin:0;padding:0;max-height:calc(100vh - 260px);overflow:auto}
+}
+@media print{.ybad-side{display:none!important}}
+.ybad-side-c{padding-top:46px!important}
+.ybad-side-c .ybad-img{max-height:180px;object-fit:cover}

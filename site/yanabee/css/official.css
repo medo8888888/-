@@ -144,3 +144,26 @@ html[lang=en] .a-app{font-feature-settings:normal}
 html[lang=en] [dir=ltr] .a-nav-l.on,html[lang=en] .a-app.dash .a-nav-l.on{box-shadow:inset 3px 0 0 var(--brand)!important}
 /* in English the arrows point the way the text reads */
 html[dir=ltr] svg[data-i=arrow-left],html[dir=ltr] svg[data-i=send]{transform:scaleX(-1)}
+
+/* ---- the side ad spot and video ads (migration 0030): noticed, never in the way */
+.a-ad-x{position:absolute;top:0;inset-inline-end:0;display:grid;place-items:center;width:44px;height:44px;border:0;background:transparent;color:var(--muted);cursor:pointer;border-radius:4px;z-index:1}
+.a-ad-x:hover{color:var(--ink);background:var(--surface-2)}
+.a-ad-x:focus-visible{outline:3px solid var(--brand);outline-offset:-3px}
+.a-ad-x .i{width:16px;height:16px}
+.a-ad .a-ad-tag{inset-inline-end:46px!important;border-radius:4px!important}
+.a-ad{border-style:solid!important;border-top:3px solid var(--brand)!important}
+.a-ad-img video{width:84px;height:84px;object-fit:cover;border-radius:6px;display:block;background:#000}
+.a-ad-side{display:grid!important;gap:10px!important;align-items:start!important;padding:14px!important}
+.a-ad-side .a-ad-img img,.a-ad-side .a-ad-img video{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:6px}
+.a-ad-side .a-ad-t b{font-size:1rem}
+.a-ad-side .a-ad-t p{font-size:.88rem;margin:2px 0 0}
+.a-side-ad{margin-top:4px;padding-top:10px;border-top:1px solid var(--line)}
+.a-side-ad .a-ad{margin:0}
+@media (max-width:900px){.a-side-ad{display:none!important}}
+@media (min-width:901px){.a-ad-inline{display:none!important}}
+.a-ad-prev{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.a-ad-prev img,.a-ad-prev video{max-width:220px;max-height:160px;border-radius:6px;border:1px solid var(--line);background:#000}
+@media (prefers-reduced-motion:no-preference){.a-ad,.ybad-c{animation:ad-in .5s ease-out both}}
+@keyframes ad-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.a-ad-side{padding-top:46px!important}
+.a-ad-side .a-ad-img img,.a-ad-side .a-ad-img video{max-height:180px}

@@ -565,9 +565,10 @@
           h('small', { class: 'a-today', text: (() => { try { return new Date().toLocaleDateString('ar-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }); } catch (e) { return ''; } })() }))),
       h('div', { class: 'a-head-b' }, inbox.bell, custBtn, privBtn, pwBtn, outBtn));
     const nav = h('nav', { class: 'a-side-nav', 'aria-label': 'أقسام حسابي' });
+    const adSide = adSideSlots();
     const side = h('aside', { class: 'a-side' },
       h('a', { class: 'a-brand', href: 'index.html', 'aria-label': 'ينابيع: الموقع العام' }, h('b', { text: 'ينابيع' }), h('small', { text: 'لوحتي' })),
-      nav,
+      nav, adSide.rail,
       h('a', { class: 'a-side-out', href: 'index.html' }, icon('arrow-left'), h('span', { text: 'الموقع العام' })));
     const notice = h('section', { class: 'a-card a-notice-ack', hidden: true, 'aria-labelledby': 'nack-h', 'data-notice-ack': '' });
     YB.rpc('yb_notice_state', { version: NOTICE_V }).then(r => {
@@ -599,7 +600,7 @@
     const el = h('div', { class: 'a-app dash a-role-' + profile.role }, side, main, dockRef.el);
     inbox.start();
     if (S.flash) { flash.append(banner(S.flash, 'ok')); say(S.flash); S.flash = ''; }
-    S.sh = { el, body, flash, nav };
+    S.sh = { el, body, flash, nav, adInline: adSide.inline };
     document.documentElement.classList.add('is-dash');
     return S.sh;
   }
@@ -1133,7 +1134,7 @@
       .map((g, i) => [g, i]).sort((a, b) => (rank(a[0]) - rank(b[0])) || (a[1] - b[1])).map(x => x[0]);
     const nodes = secs.map(g => h('section', { class: 'a-sec', id: 'sec-' + g.key, 'aria-labelledby': 'sec-h-' + g.key, 'data-sec': g.key },
       h('h2', { class: 'a-sec-h', id: 'sec-h-' + g.key, tabIndex: -1 }, icon(g.icon), h('span', { text: g.label })),
-      h('div', { class: 'a-grid' + (g.one ? ' one' : '') }, g.nodes.filter(Boolean))));
+      h('div', { class: 'a-grid' + (g.one ? ' one' : '') }, g.nodes.filter(Boolean), g.key === 'home' && sh.adInline ? sh.adInline : null)));
     const mark = k => sh.nav.querySelectorAll('[data-nav]').forEach(a => {
       const on = a.dataset.nav === k;
       a.classList.toggle('on', on);
@@ -8029,12 +8030,16 @@
 
   /* ------------------------------------------------------------------ 0028: paid ad spots */
   const AD_PLACES = [['home', 'الصفحة الرئيسية', 'يراه كل زائر للموقع'], ['tournament', 'صفحة البطولة', 'تحت الجدول والنتائج، حيث تتابع الأسر المباريات'],
-    ['account', 'داخل الحسابات', 'بطاقة صغيرة في لوحات القادة والأعضاء والأسر']];
+    ['account', 'داخل الحسابات', 'بطاقة صغيرة في لوحات القادة والأعضاء والأسر'],
+    ['side', 'المكان الجانبي', 'عمود صغير بجانب المحتوى في الصفحة الرئيسية وصفحة البطولة واللوحات، وبطاقة صغيرة على الهاتف']];
   const AD_PLACE = Object.fromEntries(AD_PLACES.map(p => [p[0], p[1]]));
+  // the side spot (0030) is offered once the admin has given it a price
+  const adPlacesFor = cfg => AD_PLACES.filter(([k]) => k !== 'side' || (cfg && cfg.prices && cfg.prices.side));
   const AD_STATUS = { pending: ['بانتظار الدفع', 'sun'], paid: ['دُفع، بانتظار موافقة الإدارة', 'brand'], approved: ['معتمد', 'ok'], rejected: ['مرفوض', 'bad'],
     stopped: ['أُوقف', 'bad'], cancelled: ['سُحب', 'muted'] };
   const AD_ERR = { bad_date: 'اختر يومًا أول من اليوم فصاعدًا، ويومًا أخيرًا بعده (90 يومًا على الأكثر).', bad_time: 'اختر ساعة البدء وساعة الانتهاء، والانتهاء بعد البدء.',
-    bad_link: 'الرابط غير مقبول: الصق رابط https كاملًا. روابط مجموعات المحادثة غير مسموحة.', bad_photo: 'الصورة لم تُرفع كما يجب. اخترها من جديد.',
+    bad_link: 'الرابط غير مقبول: الصق رابط https كاملًا. روابط مجموعات المحادثة غير مسموحة.', bad_photo: 'الصورة لم تُرفع كما يجب (صورة واحدة حتى 2 ميغابايت). اخترها من جديد.',
+    bad_video: 'الفيديو لم يُرفع كما يجب: mp4 أو webm، حتى 15 ميغابايت و30 ثانية.',
     not_paid: 'لا يُعتمد الإعلان قبل تسجيل الدفع.', wrong_status: 'تغيّرت حالة الإعلان. حدّث القائمة.', reason_required: 'اكتب سبب الرفض (3 أحرف على الأقل).',
     too_many_requests: 'لديك 5 إعلانات تنتظر. انتظر حتى يُبتّ في أحدها.' };
   const adErr = r => { const e = (r && r.data && r.data.error) || (r && r.error); return AD_ERR[e] || errMsg(r && r.ok ? { error: e } : r); };
@@ -8060,12 +8065,52 @@
   // one ad as visitors see it, clearly labelled «إعلان»
   function adView(a, slot) {
     const img = h('span', { class: 'a-ad-img', hidden: true });
-    if (a.image) photoUrls([a.image], AD_BUCKET).then(u => { if (u[a.image]) { img.replaceChildren(h('img', { src: u[a.image], alt: '' })); img.hidden = false; } });
+    const files = [a.image, a.video].filter(Boolean);
+    if (files.length) photoUrls(files, AD_BUCKET).then(u => {
+      const pic = a.image && u[a.image], clip = a.video && u[a.video];
+      if (clip) img.replaceChildren(adVideo(clip, pic));
+      else if (pic) img.replaceChildren(h('img', { src: pic, alt: '' }));
+      img.hidden = !(clip || pic);
+    });
     const lk = safeHref(a.link);
-    return h('aside', { class: 'a-card a-ad', 'aria-label': 'إعلان: ' + a.advertiser, 'data-ad': a.id, 'data-ad-slot': slot },
-      h('span', { class: 'a-ad-tag', text: 'إعلان' }), img,
+    const el = h('aside', { class: 'a-card a-ad' + (slot === 'side' ? ' a-ad-side' : ''), 'aria-label': 'إعلان: ' + a.advertiser, 'data-ad': a.id, 'data-ad-slot': slot },
+      h('span', { class: 'a-ad-tag', text: 'إعلان' }),
+      h('button', { type: 'button', class: 'a-ad-x', 'aria-label': 'أخفِ هذا الإعلان', 'data-fk': 'adx-' + slot + '-' + a.id,
+        onclick: () => { AD_HIDDEN.add(a.id); document.querySelectorAll(`[data-ad="${a.id}"]`).forEach(x => { const w = x.closest('[data-ad-wrap]'); if (w) { put(w); w.hidden = true; } else x.remove(); }); say('أُخفي الإعلان.'); } }, icon('x')),
+      img,
       h('div', { class: 'a-ad-t' }, h('small', { text: a.advertiser }), h('b', { text: a.title }), a.body ? h('p', { text: a.body }) : null,
         lk ? h('a', { href: lk, target: '_blank', rel: 'sponsored noopener noreferrer', class: 'a-ad-l', 'data-fk': 'adl-' + a.id }, icon('arrow-left'), h('span', { text: 'زيارة' })) : null));
+    return el;
+  }
+  // an ad's video: muted, looping, played only while it is on screen; people who turn motion off get the picture
+  // (or the paused video with its controls)
+  const AD_HIDDEN = new Set();
+  function adVideo(src, poster) {
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce && poster) return h('img', { src: poster, alt: '' });
+    const v = h('video', { src, muted: true, loop: true, playsInline: true, preload: 'metadata', 'aria-hidden': reduce ? null : 'true', controls: reduce || null, poster: poster || null, 'data-ad-video': '' });
+    v.muted = true; v.defaultMuted = true;
+    if (!reduce && window.IntersectionObserver) {
+      const io = new IntersectionObserver(es => es.forEach(e => {
+        if (!v.isConnected) { io.disconnect(); return; }
+        if (e.isIntersecting && e.intersectionRatio >= 0.5) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } else v.pause();
+      }), { threshold: [0, 0.5] });
+      io.observe(v);
+    }
+    return v;
+  }
+  // the side spot (0030): in the dashboard's side menu on wide screens, a small card at the end of the overview on phones
+  function adSideSlots() {
+    const rail = h('div', { class: 'a-side-ad', hidden: true, 'data-ad-wrap': '', 'data-ad-side-rail': '' });
+    const inline = h('div', { class: 'a-ad-slot a-ad-inline', hidden: true, 'data-ad-wrap': '', 'data-ad-side-inline': '' });
+    Promise.resolve(YB.rpc('yb_ads_live', { place: 'side' })).then(r => {
+      const list = r && r.ok && Array.isArray(r.data) ? r.data.filter(x => !AD_HIDDEN.has(x.id)) : [];
+      const a = adPick(list);
+      if (!a) return;
+      put(rail, adView(a, 'side')); rail.hidden = false;
+      put(inline, adView(a, 'side')); inline.hidden = false;
+    }).catch(() => {});
+    return { rail, inline };
   }
   // «once a day» ads: remembered on this device only, in the dashboard's own key (a convenience, not a count)
   function adPick(list) {
@@ -8080,9 +8125,9 @@
   }
   // the ad spot inside the accounts: nothing shows when there is no ad now
   function adSlotCard() {
-    const el = h('div', { class: 'a-ad-slot', hidden: true, 'data-ad-slot-account': '' });
+    const el = h('div', { class: 'a-ad-slot', hidden: true, 'data-ad-slot-account': '', 'data-ad-wrap': '' });
     Promise.resolve(YB.rpc('yb_ads_live', { place: 'account' })).then(r => {
-      const a = r && r.ok && Array.isArray(r.data) ? adPick(r.data) : null;
+      const a = r && r.ok && Array.isArray(r.data) ? adPick(r.data.filter(x => !AD_HIDDEN.has(x.id))) : null;
       if (!a) return;
       put(el, adView(a, 'account'));
       el.hidden = false;
@@ -8108,11 +8153,13 @@
     d1.input.min = today; d2.input.min = today;
     const pid = uid('adp');
     const pick = h('input', { id: pid, type: 'file', accept: 'image/*', 'data-fk': fk + '-file' });
+    const vid = uid('adv');
+    const vpick = h('input', { id: vid, type: 'file', accept: 'video/mp4,video/webm', 'data-fk': fk + '-video', 'aria-describedby': vid + '-h' });
     const est = h('p', { class: 'a-ad-est', 'aria-live': 'polite', 'data-ad-est': '' });
     const timeBox = h('div', { class: 'a-grid2', hidden: true }, t1, t2);
     const priceOf = pl => { const p = (cfg.prices || {})[pl] || {}; return `${money(p.day, cfg.currency)} لليوم${Number(p.hour) ? ' · ' + money(p.hour, cfg.currency) + ' للساعة' : ''}`; };
     const places = h('fieldset', { class: 'a-comps' }, h('legend', { text: 'أين يظهر الإعلان؟' }),
-      AD_PLACES.map(([k, l, why]) => {
+      adPlacesFor(cfg).map(([k, l, why]) => {
         const inp = h('input', { type: 'checkbox', value: k, checked: P.places.has(k), 'data-fk': fk + '-pl-' + k });
         inp.addEventListener('change', () => { if (inp.checked) P.places.add(k); else P.places.delete(k); calc(); });
         return h('label', { class: 'a-check a-ad-pl' }, inp, h('span', {}, h('b', { text: l }), h('small', { text: `${why} — ${priceOf(k)}` })));
@@ -8133,6 +8180,8 @@
     const f = h('form', { class: 'a-form a-adform', 'aria-label': admin ? 'إعلان لجهة' : 'طلب إعلان' }, adv, ct, ti,
       h('div', { class: 'a-f' }, h('label', { for: bid, class: 'a-l', text: 'نص قصير (اختياري)' }), bd), lk,
       h('div', { class: 'a-f' }, h('label', { for: pid, class: 'a-l', text: 'صورة أو شعار (اختياري)' }), pick),
+      h('div', { class: 'a-f' }, h('label', { for: vid, class: 'a-l', text: 'فيديو قصير (اختياري)' }), vpick,
+        h('small', { class: 'a-hint', id: vid + '-h', text: 'mp4 أو webm، حتى 30 ثانية و15 ميغابايت. يظهر بلا صوت ويعمل فقط حين يراه الزائر.' })),
       places, h('div', { class: 'a-grid2' }, d1, d2), timing, timeBox, repeat, est,
       h('p', { class: 'a-hint', text: 'يراجع المشرف كل إعلان. لا يُقبل ما لا يناسب أطفالًا وأسرًا، ولا روابط مجموعات محادثة.' }), prog,
       h('div', { class: 'a-actions' }, submitBtn(admin ? 'أضف الإعلان' : 'أرسل الطلب', 'send')));
@@ -8145,7 +8194,14 @@
       if (!P.places.size) return showErr(f, 'اختر مكانًا واحدًا على الأقل.', places.querySelector('input'));
       if (!d1.input.value || !d2.input.value || d2.input.value < d1.input.value) return showErr(f, AD_ERR.bad_date, d1.input);
       if (P.timed && (!t1.input.value || !t2.input.value || t2.input.value <= t1.input.value)) return showErr(f, AD_ERR.bad_time, t1.input);
-      let image = null;
+      const vf = vpick.files && vpick.files[0];
+      if (vf) {
+        if (!/^video\/(mp4|webm)$/.test(vf.type) || vf.size > 15 * 1024 * 1024) return showErr(f, AD_ERR.bad_video, vpick);
+        const secs = await new Promise(res => { const t = document.createElement('video'); const u = URL.createObjectURL(vf); t.preload = 'metadata';
+          t.onloadedmetadata = () => { URL.revokeObjectURL(u); res(t.duration); }; t.onerror = () => { URL.revokeObjectURL(u); res(NaN); }; t.src = u; setTimeout(() => res(NaN), 8000); });
+        if (Number.isFinite(secs) && secs > 30.5) return showErr(f, AD_ERR.bad_video, vpick);
+      }
+      let image = null, video = null;
       const fl = pick.files && pick.files[0];
       if (fl) {
         prog.textContent = 'جارٍ رفع الصورة…';
@@ -8156,10 +8212,17 @@
         prog.textContent = '';
         if (!u.ok) { if (sessionLost(u)) return; return showErr(f, errMsg(u), pick); }
       }
+      if (vf) {
+        prog.textContent = 'جارٍ رفع الفيديو…';
+        video = `${S.uid}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}.${vf.type === 'video/webm' ? 'webm' : 'mp4'}`;
+        const u = await YB.upload(AD_BUCKET, video, vf, vf.type);
+        prog.textContent = '';
+        if (!u.ok) { if (image) await YB.removeFiles(AD_BUCKET, [image]); if (sessionLost(u)) return; return showErr(f, errMsg(u), vpick); }
+      }
       showErr(f, '');
-      const r = await YB.rpc('yb_ad_submit', { p: { advertiser: a, contact: ct ? ct.input.value.trim() : null, title: t, body: bd.value.trim(), link: l, image,
+      const r = await YB.rpc('yb_ad_submit', { p: { advertiser: a, contact: ct ? ct.input.value.trim() : null, title: t, body: bd.value.trim(), link: l, image, video,
         places: [...P.places], start_date: d1.input.value, end_date: d2.input.value, start_time: P.timed ? t1.input.value : null, end_time: P.timed ? t2.input.value : null, repeat_mode: P.repeat } });
-      if (!adOk(r)) { if (image) await YB.removeFiles(AD_BUCKET, [image]); if (sessionLost(r)) return; return showErr(f, adErr(r), adv.input); }
+      if (!adOk(r)) { const up = [image, video].filter(Boolean); if (up.length) await YB.removeFiles(AD_BUCKET, up); if (sessionLost(r)) return; return showErr(f, adErr(r), adv.input); }
       await done(r.data);
     });
     return f;
@@ -8181,7 +8244,7 @@
       const c = D.cfg;
       put(el, h('h3', { id: 'adq-h' }, icon('megaphone'), h('span', { text: 'أعلن معنا' })),
         h('p', { class: 'a-lead', text: 'لجهة أو محل يريد أن يصل إلى أسر المسابقة: اختر المكان والأيام والوقت، فيظهر السعر. يُنشر الإعلان بعد أن تتسلّم الإدارة المبلغ وتوافق عليه.' }),
-        h('ul', { class: 'a-ad-prices', 'aria-label': 'الأسعار' }, AD_PLACES.map(([k, l]) => { const p = (c.prices || {})[k] || {};
+        h('ul', { class: 'a-ad-prices', 'aria-label': 'الأسعار' }, adPlacesFor(c).map(([k, l]) => { const p = (c.prices || {})[k] || {};
           return h('li', {}, h('b', { text: l }), h('span', { text: `${money(p.day, c.currency)} لليوم` }), Number(p.hour) ? h('small', { text: `أو ${money(p.hour, c.currency)} للساعة في وقت محدد` }) : null); })),
         D.open ? adForm('adq', c, false, async d => { D.open = false; await load(); paint('adq-new'); tell(`أُرسل الطلب. السعر ${money(d.ad.price, d.ad.currency)}. ${d.pay_note || 'تواصل مع إدارة المسابقة للدفع.'}`); })
           : h('div', { class: 'a-actions' }, btn('اطلب إعلانًا', 'megaphone', 'btn-primary', () => { D.open = true; paint('adq-adv'); }, { 'data-fk': 'adq-new' })),
@@ -8194,7 +8257,7 @@
           a.status === 'pending' ? h('div', { class: 'a-actions' }, armed(btn('اسحب الطلب', 'x', 'btn-ghost', () => {}, { 'data-fk': 'adq-x-' + a.id }), 'اضغط مرة أخرى للسحب', async () => {
             const r = await YB.rpc('yb_ad_cancel', { id: a.id });
             if (!adOk(r)) { if (!sessionLost(r)) tell(adErr(r)); return; }
-            if (r.data.image) await YB.removeFiles(AD_BUCKET, [r.data.image]);
+            { const up = [r.data.image, r.data.video].filter(Boolean); if (up.length) await YB.removeFiles(AD_BUCKET, up); }
             await load(); paint('adq-new'); tell('سُحب الطلب.');
           })) : null)))) : null, live);
       if (focusKey) { const x = el.querySelector(`[data-fk="${CSS.escape(focusKey)}"]`); if (x) x.focus({ preventScroll: true }); }
@@ -8208,6 +8271,17 @@
   }
 
   // the admin: prices, the ads waiting for payment, waiting for approval, live and past
+  // the admin checks the picture and the video before approving (the video does not play by itself here)
+  function adMediaPreview(a) {
+    const files = [a.image, a.video].filter(Boolean);
+    if (!files.length) return null;
+    const box = h('div', { class: 'a-ad-prev', 'data-ad-preview': a.id, 'aria-label': 'صورة الإعلان وفيديوه' });
+    photoUrls(files, AD_BUCKET).then(u => {
+      put(box, a.image && u[a.image] ? h('img', { src: u[a.image], alt: 'صورة الإعلان' }) : null,
+        a.video && u[a.video] ? (() => { const v = h('video', { src: u[a.video], controls: true, preload: 'metadata', playsInline: true, 'aria-label': 'فيديو الإعلان' }); v.muted = true; return v; })() : null);
+    });
+    return box;
+  }
   function adsDesk() {
     const el = h('section', { class: 'a-card a-adsdesk', 'aria-labelledby': 'ads-h', 'data-ads-desk': '' });
     const D = { cfg: null, list: [], err: false, adding: false };
@@ -8275,7 +8349,7 @@
         () => act('yb_ad_review', { id: a.id, action: 'stop', note: null }, 'أُوقف الإعلان.', 'ads-set'))));
       return h('li', { class: 'a-ad-i', 'data-admin-ad': a.id },
         h('div', { class: 'a-pl-h' }, h('b', { text: `${a.advertiser}: ${a.title}` }), chip(st[0], st[1])),
-        a.body ? h('p', { class: 'a-hint', text: a.body }) : null,
+        a.body ? h('p', { class: 'a-hint', text: a.body }) : null, adMediaPreview(a),
         h('p', { class: 'a-ev-m', text: `${a.places.map(p => AD_PLACE[p]).join('، ')} · ${adWhen(a)}` }),
         h('p', { class: 'a-ev-m', text: [`السعر: ${money(a.price, a.currency)}`, a.paid_ref ? 'الإيصال: ' + a.paid_ref : null, a.owner_name ? 'طلبه: ' + a.owner_name : null, a.contact ? 'التواصل: ' + a.contact : null].filter(Boolean).join(' · ') }),
         safeHref(a.link) ? h('p', { class: 'a-hint' }, h('a', { href: a.link, target: '_blank', rel: 'noopener noreferrer', dir: 'ltr', text: a.link })) : null,

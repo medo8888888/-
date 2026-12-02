@@ -266,6 +266,13 @@ offline with PGlite, then goes live in one apply (slice 20).
     - **English**: `js/i18n-en.js`, built from `tools/yanabee/i18n/en.json` (3,201 interface strings) by `tools/yanabee/i18n/build_en.py`, loaded only for people who choose English. The page turns left to right and every known interface text is shown in English as it is drawn; names and text people write stay as written; the Quranic verse and the judges' oath stay in Arabic. Public pages stay Arabic. Going back to Arabic reloads the page. To add strings later: `node tools/yanabee/i18n/extract.mjs` lists them, then add the English to `en.json` and rebuild.
     - Tests: `prefs.test.mjs` 45; `test-account.mjs` (24 new checks for 0029).
 
+52. [x] **A side ad spot, and video ads** (owner, 2 Dec 2026: "video for ads"; "ads on the side, places that get attention without making it annoying"). Migration `0030_yb_ads_side_video.sql` (NOT applied yet: needs the owner's go-ahead).
+    - **The side spot** («المكان الجانبي», its own day and hour price, offered to advertisers once the admin has priced it): on screens 1600px wide or more, a narrow column in the margin of the home and tournament pages, beside the content and never over it; on other screens a small card at the end of the page. In the dashboards it sits in the side menu under the sections, and on phones as a small card at the end of «نظرة عامة». Never a pop-up or an overlay.
+    - **Video**: an ad may carry a short video (mp4 or webm, 30 seconds and 15 MB at most) with or without a picture. It plays muted and looping, only while it is on screen; people who turn motion off see the picture (or the paused video with its controls). The admin sees the picture and the video before approving. The server checks each file's kind and size (pictures 2 MB).
+    - Every ad has a × that hides it for the rest of the visit, a coloured top line and a short fade in; nothing blinks or follows the reader.
+    - Policy: the site's security policy now lets videos load from Supabase Storage (`media-src`), as pictures already did.
+    - Tests: `ads-side.test.mjs` 29; `test-account.mjs` 27 new checks.
+
 **Live database, 15 Nov 2026:** the owner approved the prompts; `yb_0014_team_identity`, `yb_0015_journey`, `yb_0016_journey_social` and `yb_0017_admin_tools` are APPLIED to project `dhjmdiqausbcyhrguinl`. Checked live: 32 functions present, none runnable by visitors, 9 new tables locked with no direct grants, the logo column and the private logo bucket exist. The `yb-push` redeploy and the zip upload were done on 17 Nov 2026 (see item 43).
 
 25. [ ] *(Optional)* Private chess labels, Arabic email templates, a custom domain (SPEC 4.9); 🔒 a live quiz with a buzzer for hifz and fahm, only if the owner wants it (SPEC 4.11).

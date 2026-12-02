@@ -553,6 +553,13 @@ def ad_strip(place):
             f'<div class="ybad" data-yb-ads-box></div></div></section>')
 
 
+def side_ad():
+    """The side ad spot (migration 0030): a narrow column in the page margin on very wide screens, a small card at the
+    end of the page otherwise; js/yb-public.js fills it with one approved ad; hidden when there is none."""
+    return ('<aside class="ybad-side" data-yb-ads="side" hidden aria-label="إعلان">'
+            '<div class="ybad" data-yb-ads-box></div></aside>')
+
+
 def library_strip():
     """«المكتبة» (migration 0027): the books and links the admin made public; js/yb-public.js fills it."""
     return (f'<section class="yb-news yb-pub" data-yb-library hidden aria-labelledby="ybl-h"><div class="wrap">'

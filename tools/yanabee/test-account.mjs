@@ -491,7 +491,7 @@ class Fake {
   }
 
   /* ---- migration 0028: paid ad spots. Off unless a test sets c28. ---- */
-  c28init() { if (!this.ads) { this.ads = []; this.adObjs = new Map(); this.adCfg = { prices: { home: { day: 0, hour: 0 }, tournament: { day: 0, hour: 0 }, account: { day: 0, hour: 0 } }, currency: '', pay_note: '', tz: 'Asia/Riyadh' }; } }
+  c28init() { if (!this.ads) { this.ads = []; this.adObjs = new Map(); this.adCfg = { prices: { home: { day: 0, hour: 0 }, tournament: { day: 0, hour: 0 }, account: { day: 0, hour: 0 }, side: { day: 0, hour: 0 } }, currency: '', pay_note: '', tz: 'Asia/Riyadh' }; } }
   c28price(places, d1, d2, t1, t2) {
     const days = Math.round((new Date(d2 + 'T12:00:00Z') - new Date(d1 + 'T12:00:00Z')) / 864e5) + 1;
     let hrs = null;
@@ -505,13 +505,13 @@ class Fake {
     this.c28init();
     const ok = d => ({ status: 200, body: d }), no = e => ok({ ok: false, error: e });
     const admin = c.role === 'admin', me = c.uid, raise = () => err(403, '42501', 'permission_denied');
-    const pub = a => ({ id: a.id, advertiser: a.advertiser, title: a.title, body: a.body, link: a.link, image: a.image, places: [...a.places], start_date: a.start_date, end_date: a.end_date,
+    const pub = a => ({ id: a.id, advertiser: a.advertiser, title: a.title, body: a.body, link: a.link, image: a.image, video: a.video || null, places: [...a.places], start_date: a.start_date, end_date: a.end_date,
       start_time: a.start_time, end_time: a.end_time, repeat_mode: a.repeat_mode, price: a.price, currency: a.currency, status: a.status, review_note: a.review_note, created_at: a.created_at, mine: a.owner === me });
     const today = new Date().toISOString().slice(0, 10);
     if (name === 'yb_ads_live') {
       const hm = new Date().toTimeString().slice(0, 5);
       return ok(this.ads.filter(a => a.status === 'approved' && a.places.includes(body.place) && (body.place !== 'account' || me) && today >= a.start_date && today <= a.end_date
-        && (!a.start_time || (hm >= a.start_time && hm <= a.end_time))).map(a => ({ id: a.id, advertiser: a.advertiser, title: a.title, body: a.body, link: a.link, image: a.image, repeat_mode: a.repeat_mode })));
+        && (!a.start_time || (hm >= a.start_time && hm <= a.end_time))).map(a => ({ id: a.id, advertiser: a.advertiser, title: a.title, body: a.body, link: a.link, image: a.image, video: a.video || null, repeat_mode: a.repeat_mode })));
     }
     if (name === 'yb_ads_config') return ok(JSON.parse(JSON.stringify(this.adCfg)));
     if (name === 'yb_ads_config_set') { if (!admin) return raise(); const p = body.p || {}; Object.assign(this.adCfg, { prices: p.prices, currency: p.currency || '', pay_note: p.pay_note || '' }); return ok({ ok: true }); }
@@ -525,7 +525,9 @@ class Fake {
       if (!p.start_date || !p.end_date || p.end_date < p.start_date || p.start_date < today) return no('bad_date');
       if (!!p.start_time !== !!p.end_time || (p.start_time && p.end_time <= p.start_time)) return no('bad_time');
       if (p.image && (!this.adObjs.has(p.image) || !p.image.startsWith(me + '/'))) return no('bad_photo');
-      const a = { id: this.uid(), owner: me, advertiser: p.advertiser.trim(), contact: admin ? p.contact || null : null, title: p.title.trim(), body: p.body || null, link: p.link || null, image: p.image || null,
+      if (p.video && (!this.adObjs.has(p.video) || !p.video.startsWith(me + '/'))) return no('bad_video');
+      if (!p.places.every(x => ['home', 'tournament', 'account', 'side'].includes(x))) return no('invalid_data');
+      const a = { id: this.uid(), owner: me, advertiser: p.advertiser.trim(), contact: admin ? p.contact || null : null, title: p.title.trim(), body: p.body || null, link: p.link || null, image: p.image || null, video: p.video || null,
         places: [...new Set(p.places)], start_date: p.start_date, end_date: p.end_date, start_time: p.start_time || null, end_time: p.end_time || null, repeat_mode: p.repeat_mode || 'always',
         price: this.c28price(p.places, p.start_date, p.end_date, p.start_time, p.end_time), currency: this.adCfg.currency, status: 'pending', paid_ref: null, review_note: null, created_at: this.now() };
       this.ads.push(a);
@@ -534,7 +536,7 @@ class Fake {
     }
     const a = this.ads.find(x => x.id === body.id);
     if (!a) return no('not_found');
-    if (name === 'yb_ad_cancel') { if (a.owner !== me && !admin) return no('not_found'); if (a.status !== 'pending') return no('wrong_status'); a.status = 'cancelled'; return ok({ ok: true, image: a.image }); }
+    if (name === 'yb_ad_cancel') { if (a.owner !== me && !admin) return no('not_found'); if (a.status !== 'pending') return no('wrong_status'); a.status = 'cancelled'; return ok({ ok: true, image: a.image, video: a.video || null }); }
     if (!admin) return raise();
     if (name === 'yb_ad_paid') {
       if (body.paid) { if (a.status !== 'pending') return no('wrong_status'); a.status = 'paid'; a.paid_ref = body.ref || null; if (a.owner && a.owner !== me) this.notify([a.owner], 'ad_paid', { ad_id: a.id, title: a.title }); }
@@ -555,7 +557,7 @@ class Fake {
     const B = 'yanabee-ads', deny = { status: 400, body: { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' } };
     if (!this.c28) return { status: 400, body: { statusCode: '404', error: 'Bucket not found', message: 'Bucket not found' } };
     this.c28init();
-    const readOk = x => c.role === 'admin' || (c.uid && x.startsWith(c.uid + '/')) || this.ads.some(a => a.image === x && a.status === 'approved');
+    const readOk = x => c.role === 'admin' || (c.uid && x.startsWith(c.uid + '/')) || this.ads.some(a => (a.image === x || a.video === x) && a.status === 'approved');
     if (method === 'POST' && p.startsWith(`object/sign/${B}`)) return { status: 200, body: ((body && body.paths) || []).map(x => (this.adObjs.has(x) && readOk(x) ? { path: x, signedURL: `/object/sign/${B}/${x}?token=t-${this.tick}`, error: null } : { path: x, signedURL: null, error: 'not found' })) };
     if (!c.uid) return deny;
     if (method === 'POST' && p.startsWith(`object/${B}/`)) {
@@ -2435,6 +2437,107 @@ section('personal choices (0029): language, spacing, card layout, corners, an ow
   check('another account keeps its own (default) choices', await M.evaluate(() => document.documentElement.lang === 'ar' && !document.documentElement.classList.contains('dens-compact') && !document.documentElement.classList.contains('lay-list')));
   check('member console clean (0029)', M.errs.length === 0, M.errs.join('|'));
   await M.close();
+}
+
+section('the side ad spot and video ads (0030): noticed, never in the way');
+{
+  const fake = new Fake();
+  fake.c28 = true; fake.t17 = true;
+  fake.addUser({ email: 'boss0@t.test', name: 'المشرف العام', role: 'member' }); fake.setAdmin('boss0@t.test');
+  const par = fake.addUser({ email: 'p0@t.test', name: 'صاحب المحل', role: 'parent' });
+  fake.addUser({ email: 'l0@t.test', name: 'قائد السهم', role: 'leader' });
+  fake.seedTeam({ leaderEmail: 'l0@t.test', name: 'السهم', status: 'approved', members: Array.from({ length: 5 }, (_, i) => ({ name: `عضو السهم ${i + 1}`, age: 12, consent: 'received' })) });
+  fake.teams.forEach(t => { t.waitlist = false; });
+  fake.c28init();
+  fake.adCfg.prices.side = { day: 15, hour: 3 }; fake.adCfg.currency = 'ريال';
+  const txt = async l => (await l.innerText()).replace(/\s+/g, ' ');
+  const until = async (pg, f) => { for (let i = 0; i < 80 && !(await f()); i++) await pg.waitForTimeout(100); return f(); };
+
+  /* ---- the admin's prices include the side spot ---- */
+  const A = await open(fake, { label: 'c30-admin' });
+  await settle(A); await signInOk(A, 'boss0@t.test');
+  await A.locator('#at-ads').click();
+  await A.locator('[data-ads-desk]').waitFor({ timeout: 8000 });
+  check('the admin has a price for «المكان الجانبي»', (await A.locator('[data-fk="adp-d-side"]').count()) === 1 && (await A.locator('[data-fk="adp-d-side"]').inputValue()) === '15');
+  check('admin console clean (prices)', A.errs.length === 0, A.errs.join('|'));
+
+  /* ---- a parent asks for a side ad with a short video and a still picture ---- */
+  const P = await open(fake, { label: 'c30-parent' });
+  await settle(P); await signInOk(P, 'p0@t.test'); await settle(P);
+  const PNG1 = Buffer.from(await P.evaluate(() => { const c = document.createElement('canvas'); c.width = 400; c.height = 300; const g = c.getContext('2d'); g.fillStyle = '#0a7680'; g.fillRect(0, 0, 400, 300); return Array.from(atob(c.toDataURL('image/png').split(',')[1]), ch => ch.charCodeAt(0)); }));
+  const rq = P.locator('[data-ad-request]');
+  await rq.locator('[data-fk="adq-new"]').click();
+  check('the form offers the side spot with its price, and a short video', /المكان الجانبي/.test(await txt(rq)) && /15 ريال لليوم/.test(await txt(rq)) && (await rq.locator('[data-fk="adq-video"]').getAttribute('accept')) === 'video/mp4,video/webm' && /30 ثانية/.test(await txt(rq)));
+  await rq.locator('[data-fk="adq-adv"]').fill('مكتبة السهم');
+  await rq.locator('[data-fk="adq-title"]').fill('كتب الصيف للأطفال');
+  await rq.locator('[data-fk="adq-pl-home"]').uncheck();
+  await rq.locator('[data-fk="adq-pl-side"]').check();
+  await rq.locator('[data-fk="adq-video"]').setInputFiles({ name: 'clip.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(2048, 1) });
+  await rq.locator('[data-fk="adq-file"]').setInputFiles({ name: 'poster.png', mimeType: 'image/png', buffer: PNG1 });
+  check('the price shows for the side spot', /السعر: 15 ريال/.test(await txt(rq.locator('[data-ad-est]'))));
+  await rq.locator('form button[type=submit]').click();
+  await until(P, () => fake.ads.length === 1);
+  const ad = fake.ads[0];
+  check('the request carries the video and the picture, on the side spot only', ad && /^[^/]+\/[a-z0-9]+\.mp4$/.test(ad.video || '') && /\.jpg$/.test(ad.image || '') && ad.places.join() === 'side' && ad.status === 'pending');
+  check('parent console clean (0030)', P.errs.length === 0, P.errs.join('|'));
+
+  /* ---- the admin sees the video before approving; it does not play by itself there ---- */
+  await A.reload(); await settle(A);
+  await A.locator('#at-ads').click();
+  const prev = A.locator(`[data-ad-preview="${ad.id}"]`);
+  await prev.locator('video').waitFor({ timeout: 8000 });
+  check('the admin\'s list shows the picture and the video (with controls, not playing by itself)', (await prev.locator('img').count()) === 1 && await prev.locator('video').evaluate(v => v.controls && v.paused && v.muted));
+  ad.status = 'approved';
+
+  /* ---- a wide screen: a column in the margin, not over the content ---- */
+  const W = await open(fake, { label: 'c30-wide', path: 'index.html', viewport: { width: 1700, height: 1000 } });
+  await W.emulateMedia({ reducedMotion: 'no-preference' });
+  await W.reload();
+  const side = W.locator('[data-yb-ads="side"]');
+  await W.locator('[data-yb-ads="side"]:not([hidden])').waitFor({ timeout: 8000 });
+  const geo = await W.evaluate(() => { const s = document.querySelector('[data-yb-ads="side"]').getBoundingClientRect(); const w = document.querySelector('main .wrap, .wrap').getBoundingClientRect(); return { pos: getComputedStyle(document.querySelector('[data-yb-ads="side"]')).position, sr: s.right, sl: s.left, wl: w.left, wr: w.right, sw: s.width }; });
+  check('on a wide screen the side ad sits in the margin, beside the content, not over it', geo.pos === 'fixed' && (geo.sr <= geo.wl + 1 || geo.sl >= geo.wr - 1) && geo.sw >= 140, JSON.stringify(geo));
+  const vid = side.locator('video');
+  check('its video is muted, loops, and is hidden from screen readers (the words carry the ad)', (await vid.count()) === 1 && await vid.evaluate(v => v.muted && v.loop && v.getAttribute('aria-hidden') === 'true' && !v.controls));
+  check('it is labelled «إعلان» and has a × to hide it', /إعلان/.test(await txt(side)) && (await side.locator('.ybad-x').getAttribute('aria-label')) === 'أخفِ هذا الإعلان');
+  const xb = await side.locator('.ybad-x').boundingBox();
+  check('the × is a full 44px target', xb && xb.width >= 44 && xb.height >= 44);
+  await side.locator('.ybad-x').click();
+  check('× hides it at once', await side.isHidden());
+  await W.reload(); await W.waitForTimeout(800);
+  check('and it stays hidden for the rest of the visit', await side.isHidden());
+  check('wide home page console clean', W.errs.length === 0, W.errs.join('|'));
+
+  /* ---- a normal screen: a small card at the end of the page; motion turned off shows the picture ---- */
+  const N = await open(fake, { label: 'c30-normal', path: 'index.html' });
+  const ns = N.locator('[data-yb-ads="side"]');
+  await N.locator('[data-yb-ads="side"]:not([hidden])').waitFor({ timeout: 8000 });
+  check('on a normal screen it is a small card in the page, not fixed', (await ns.evaluate(e => getComputedStyle(e).position)) === 'static' && (await ns.boundingBox()).width <= 420);
+  check('with motion turned off the still picture shows instead of the video', (await ns.locator('video').count()) === 0 && (await ns.locator('img').count()) === 1);
+  check('the home page has no pop-up or fixed overlay for ads', await N.evaluate(() => [...document.querySelectorAll('[data-yb-ads]')].every(e => getComputedStyle(e).position !== 'fixed')));
+  check('normal home page console clean', N.errs.length === 0, N.errs.join('|'));
+
+  /* ---- the tournament page has it too ---- */
+  const T = await open(fake, { label: 'c30-tour', path: 'tournament.html' });
+  await T.locator('[data-yb-ads="side"]:not([hidden])').waitFor({ timeout: 8000 });
+  check('the tournament page shows the side ad', /كتب الصيف للأطفال/.test(await txt(T.locator('[data-yb-ads="side"]'))));
+
+  /* ---- the dashboard: in the side menu on a wide screen, at the end of the overview on a phone ---- */
+  const L = await open(fake, { label: 'c30-leader' });
+  await settle(L); await signInOk(L, 'l0@t.test'); await settle(L);
+  await L.locator('[data-ad-side-rail]:not([hidden])').waitFor({ timeout: 8000 });
+  check('the dashboard shows it in the side menu, under the sections', await L.locator('.a-side [data-ad-side-rail]').isVisible() && /كتب الصيف للأطفال/.test(await txt(L.locator('[data-ad-side-rail]'))));
+  check('…and not twice on a wide screen', !(await L.locator('[data-ad-side-inline]').isVisible()));
+  await L.locator('[data-ad-side-rail] .a-ad-x').click();
+  check('× hides it in the dashboard', await L.locator('[data-ad-side-rail]').isHidden() && (await L.locator('[data-ad-side-inline] .a-ad').count()) === 0);
+  check('leader console clean (0030)', L.errs.length === 0, L.errs.join('|'));
+  const Ph = await open(fake, { label: 'c30-phone', mobile: true });
+  await settle(Ph); await signInOk(Ph, 'l0@t.test'); await settle(Ph);
+  await Ph.locator('[data-ad-side-inline]:not([hidden])').waitFor({ timeout: 8000 });
+  check('on a phone it is a small card at the end of «نظرة عامة», never a pop-up', await Ph.locator('#sec-home [data-ad-side-inline]').isVisible() && !(await Ph.locator('[data-ad-side-rail]').isVisible())
+    && (await Ph.locator('[data-ad-side-inline]').evaluate(e => getComputedStyle(e).position)) !== 'fixed');
+  check('phone console clean (0030)', Ph.errs.length === 0, Ph.errs.join('|'));
+  for (const pg of [A, P, W, N, T, L, Ph]) await pg.close();
 }
 
 section('source: no secrets, no logging, no HTML injection, no direct network');

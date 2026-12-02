@@ -2,7 +2,8 @@
 //   [data-yb-teams]   «صفحات الفرق المشاركة»: the approved teams with their own pages (tournament page)
 //   [data-yb-places]  «أماكن المسابقة»: the places with a map link (tournament page)
 //   [data-yb-library] «المكتبة»: the books and links the admin made public (home page)
-//   [data-yb-ads]     a paid ad spot (home and tournament pages, migration 0028)
+//   [data-yb-ads]     a paid ad spot (home and tournament pages, migration 0028); data-yb-ads="side" is the side spot
+//                     (migration 0030): a column in the margin on very wide screens, a small card in the page otherwise
 // Classic script, after js/yb-api.js. A strip stays hidden when the site is not connected, when the read fails,
 // or when there is nothing to show. Text goes in with textContent; only https links that pass the same rules
 // as the server are drawn as links.
@@ -66,8 +67,31 @@
   }
   // a paid ad (migration 0028): one approved ad for this place and this hour, clearly labelled «إعلان»;
   // an ad meant once a day is remembered on this device only
+  // hidden for this visit only (the × on an ad)
+  const hiddenAds = () => { try { return JSON.parse(sessionStorage.getItem('yanabee-ad-hide') || '[]') || []; } catch (e) { return []; } };
+  const hideAd = id => { try { const h = hiddenAds(); if (!h.includes(id)) h.push(id); sessionStorage.setItem('yanabee-ad-hide', JSON.stringify(h.slice(-50))); } catch (e) { /* storage blocked */ } };
+  // a video: muted, looping, playing only while on screen; with motion turned off, the picture (or the paused video)
+  function video(src, poster) {
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce && poster) { const im = el('img', 'ybad-img'); im.src = poster; im.alt = ''; return im; }
+    const v = el('video', 'ybad-img ybad-vid');
+    v.muted = true; v.defaultMuted = true; v.loop = true; v.playsInline = true; v.preload = 'metadata';
+    v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+    if (poster) v.poster = poster;
+    if (reduce) v.controls = true; else v.setAttribute('aria-hidden', 'true');
+    v.src = src;
+    if (!reduce && window.IntersectionObserver) {
+      const io = new IntersectionObserver(es => es.forEach(e => {
+        if (!v.isConnected) { io.disconnect(); return; }
+        if (e.isIntersecting && e.intersectionRatio >= 0.5) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } else v.pause();
+      }), { threshold: [0, 0.5] });
+      io.observe(v);
+    }
+    return v;
+  }
   async function ads(box) {
-    const rows = (await (async () => { try { const r = await YB.rpc('yb_ads_live', { place: box.dataset.ybAds }); return r && r.ok && Array.isArray(r.data) ? r.data : null; } catch (e) { return null; } })()) || [];
+    const gone = hiddenAds();
+    const rows = ((await (async () => { try { const r = await YB.rpc('yb_ads_live', { place: box.dataset.ybAds }); return r && r.ok && Array.isArray(r.data) ? r.data : null; } catch (e) { return null; } })()) || []).filter(x => !gone.includes(x.id));
     if (!rows.length) return;
     const today = (() => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; })();
     let seen = {};
@@ -75,19 +99,24 @@
     const a = rows.find(x => x.repeat_mode !== 'once' || seen[x.id] !== today);
     if (!a) return;
     if (a.repeat_mode === 'once') { seen[a.id] = today; try { localStorage.setItem('yanabee-ads-seen', JSON.stringify(seen)); } catch (e) { /* storage blocked */ } }
-    const card = el('div', 'ybad-c');
+    const card = el('div', 'ybad-c' + (box.dataset.ybAds === 'side' ? ' ybad-side-c' : ''));
     card.dataset.ad = a.id;
     const tag = el('span', 'ybad-tag', 'إعلان');
+    const x = el('button', 'ybad-x', '×');
+    x.type = 'button'; x.setAttribute('aria-label', 'أخفِ هذا الإعلان');
+    x.addEventListener('click', () => { hideAd(a.id); box.hidden = true; });
     const txt = el('div', 'ybad-t');
     txt.append(el('small', 'ybad-adv', a.advertiser), el('b', 'ybad-title', a.title));
     if (a.body) txt.append(el('p', 'ybad-b', a.body));
     if (a.link && SAFE.test(a.link)) { const l = link(a.link, 'زيارة', 'ybt-a ybad-l'); l.rel = 'sponsored noopener noreferrer'; txt.append(l); }
-    card.append(tag, txt);
-    if (a.image && YB.signedUrls) {
+    card.append(tag, x, txt);
+    const files = [a.image, a.video].filter(Boolean);
+    if (files.length && YB.signedUrls) {
       try {
-        const s = await YB.signedUrls('yanabee-ads', [a.image], 3600);
-        const u = s && s.ok && s.data && s.data[a.image];
-        if (u) { const im = el('img', 'ybad-img'); im.src = u; im.alt = ''; card.insertBefore(im, txt); }
+        const s = await YB.signedUrls('yanabee-ads', files, 3600);
+        const pic = a.image && s && s.ok && s.data && s.data[a.image], clip = a.video && s && s.ok && s.data && s.data[a.video];
+        if (clip) card.insertBefore(video(clip, pic), txt);
+        else if (pic) { const im = el('img', 'ybad-img'); im.src = pic; im.alt = ''; card.insertBefore(im, txt); }
       } catch (e) { /* the ad shows without its picture */ }
     }
     box.querySelector('[data-yb-ads-box]').replaceChildren(card);
