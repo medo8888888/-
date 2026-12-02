@@ -1773,7 +1773,7 @@ class Fake {
     const prof = id => this.profiles.find(p => p.id === id) || {};
     const isAdult = id => ['leader', 'parent', 'officer', 'admin'].includes(prof(id).role);
     const dname = id => { const p = prof(id); return p.role === 'member' ? String(p.full_name || '').trim().split(/\s+/)[0] : (p.full_name || ''); };
-    const myPrefs = () => ({ avatar_path: null, theme: 'auto', accent: 'teal', text_size: 'm', hidden_sections: [], notify_off: [], ...(this.prefs.get(me) || {}), can_avatar: isAdult(me) });
+    const myPrefs = () => ({ avatar_path: null, theme: 'auto', accent: 'teal', text_size: 'm', hidden_sections: [], notify_off: [], lang: 'ar', density: 'comfy', layout: 'grid', corners: 'square', accent_hex: null, section_order: [], ...(this.prefs.get(me) || {}), can_avatar: isAdult(me) });
     const postJson = x => {
       const st = this.tstyle.get(x.team_id) || {}, rx = {};
       x.reactions.forEach(r => { rx[r.kind] = (rx[r.kind] || 0) + 1; });
@@ -1792,10 +1792,17 @@ class Fake {
       if ('avatar' in p && p.avatar && !isAdult(me)) return { status: 200, body: { ok: false, error: 'avatar_adults_only' } };
       const ok = (!('theme' in p) || ['auto', 'light', 'dark'].includes(p.theme)) && (!('accent' in p) || ['teal', 'blue', 'green', 'amber', 'orange', 'red', 'purple', 'pink'].includes(p.accent))
         && (!('text_size' in p) || ['m', 'l', 'xl'].includes(p.text_size)) && (!('notify_off' in p) || (Array.isArray(p.notify_off) && p.notify_off.every(k => ['matches', 'projects', 'announcements', 'feed'].includes(k))))
-        && (!('hidden_sections' in p) || Array.isArray(p.hidden_sections));
+        && (!('hidden_sections' in p) || (Array.isArray(p.hidden_sections) && p.hidden_sections.length <= 40 && p.hidden_sections.every(k => /^[a-z][a-z0-9_-]{0,23}$/.test(k) && k !== 'home')))
+        // migration 0029
+        && (!('lang' in p) || ['ar', 'en'].includes(p.lang)) && (!('density' in p) || ['comfy', 'compact'].includes(p.density))
+        && (!('layout' in p) || ['grid', 'list'].includes(p.layout)) && (!('corners' in p) || ['square', 'round'].includes(p.corners))
+        && (!('accent_hex' in p) || p.accent_hex === null || p.accent_hex === '' || /^#[0-9a-fA-F]{6}$/.test(p.accent_hex))
+        && (!('section_order' in p) || (Array.isArray(p.section_order) && p.section_order.length <= 40 && p.section_order.every(k => /^[a-z][a-z0-9_-]{0,23}$/.test(k))));
       if (!ok) return { status: 200, body: { ok: false, error: 'invalid_data' } };
       const cur = this.prefs.get(me) || {};
-      ['theme', 'accent', 'text_size', 'hidden_sections', 'notify_off'].forEach(k => { if (k in p) cur[k] = p[k]; });
+      ['theme', 'accent', 'text_size', 'hidden_sections', 'notify_off', 'lang', 'density', 'layout', 'corners'].forEach(k => { if (k in p) cur[k] = p[k]; });
+      if ('accent_hex' in p) cur.accent_hex = p.accent_hex ? p.accent_hex.toLowerCase() : null;
+      if ('section_order' in p) cur.section_order = [...new Set(p.section_order)];
       if ('avatar' in p) cur.avatar_path = p.avatar || null;
       this.prefs.set(me, cur);
       return { status: 200, body: { ok: true, prefs: myPrefs() } };
@@ -2338,6 +2345,98 @@ const waitApp = async (p, sel = '.a-app') => {
 };
 
 /* ================================================================ 1. static source hygiene */
+section('personal choices (0029): language, spacing, card layout, corners, an own colour, the order of the sections');
+{
+  const fake = new Fake();
+  fake.t17 = true;
+  fake.addUser({ email: 'l9@t.test', name: 'قائد النخيل', role: 'leader' });
+  fake.addUser({ email: 'm9@t.test', name: 'عضو النخيل', role: 'member' });
+  fake.seedTeam({ leaderEmail: 'l9@t.test', name: 'النخيل', status: 'approved', members: Array.from({ length: 5 }, (_, i) => ({ name: `عضو النخيل ${i + 1}`, age: 12, consent: 'received' })) });
+  fake.teams.forEach(t => { t.waitlist = false; });
+  const pref = email => fake.prefs.get(fake.profileByEmail(email).id) || {};
+  const until = async (pg, f) => { for (let i = 0; i < 80 && !(await f()); i++) await pg.waitForTimeout(100); return f(); };
+  const L = await open(fake, { label: 'c29-leader', viewport: { width: 1440, height: 1000 } });
+  await settle(L); await signInOk(L, 'l9@t.test'); await settle(L);
+  const html = cls => L.evaluate(c => document.documentElement.classList.contains(c), cls);
+  await L.locator('[data-fk="cust-open"]').click();
+  const cp = L.locator('[data-settings]');
+  await cp.locator('[data-fk="cln-en"]').waitFor({ timeout: 8000 });
+  check('«تخصيص حسابي» offers language, spacing, card layout, corners, an own colour and the section order', (await cp.locator('legend').allInnerTexts()).filter(t => /لغة حسابي|المسافات|عرض البطاقات|الزوايا|لون من اختيارك|ترتيب الأقسام/.test(t)).length === 6);
+
+  await cp.locator('[data-fk="cdn-compact"]').check();
+  await until(L, () => html('dens-compact'));
+  check('«متقاربة» is saved on the server and tightens the cards', pref('l9@t.test').density === 'compact' && await html('dens-compact') && (await L.locator('.a-card').first().evaluate(e => parseFloat(getComputedStyle(e).paddingTop))) <= 12);
+
+  await cp.locator('[data-fk="cly-list"]').check();
+  await until(L, () => html('lay-list'));
+  const xs = await L.locator('#sec-home .a-grid > *:not([hidden])').evaluateAll(es => es.slice(0, 4).map(e => Math.round(e.getBoundingClientRect().left)));
+  check('«عمود واحد» puts the cards in one column', await html('lay-list') && new Set(xs).size === 1, JSON.stringify(xs));
+
+  await cp.locator('[data-fk="ccr-round"]').check();
+  await until(L, () => html('cor-round'));
+  check('«دائرية» rounds the cards and buttons', await html('cor-round') && (await L.locator('.a-card').first().evaluate(e => parseFloat(getComputedStyle(e).borderTopLeftRadius))) >= 14);
+
+  // an own colour: a very light yellow is made darker until white text reads on it
+  await cp.locator('[data-fk="cown"]').evaluate(e => { e.value = '#ffee00'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+  check('a colour too light to read is flagged before saving', /يصعب قراءة هذا اللون/.test(await cp.locator('[data-cown-hint]').innerText()));
+  await cp.locator('[data-fk="cown-use"]').click();
+  await until(L, () => html('acc-own'));
+  const brand = await L.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--brand').trim());
+  const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  check('the own colour is saved, and the page uses a shade with white text at 4.5:1 or more', await html('acc-own') && /^#[0-9a-f]{6}$/.test(brand) && (1.05 / (lum(brand) + 0.05)) >= 4.5, brand);
+  await cp.locator('[data-fk="cown-clear"]').click();
+  await until(L, async () => !(await html('acc-own')));
+  check('«عُد إلى الألوان الجاهزة» clears it', !(await html('acc-own')) && (await L.locator('#yb-own-acc').count()) === 0);
+
+  // the order of the sections
+  const navKeys = () => L.locator('.a-side-nav [data-nav], nav [data-nav]').evaluateAll(es => [...new Set(es.map(e => e.dataset.nav))]);
+  const before = await navKeys();
+  const second = before[1];
+  await cp.locator(`[data-fk="cord-dn-${second}"]`).click();
+  await until(L, async () => (await navKeys())[2] === second);
+  const after = await navKeys();
+  check('moving a section down changes the menu and the page, and «نظرة عامة» stays first', after[0] === 'home' && after[2] === second && after[1] === before[2]
+    && await L.evaluate(k => { const s = [...document.querySelectorAll('.a-sec')].map(x => x.dataset.sec); return s[0] === 'home' && s[2] === k; }, second), JSON.stringify([before, after]));
+  check('the moved button keeps the keyboard', await L.evaluate(() => /^cord-(up|dn)-/.test(document.activeElement && document.activeElement.dataset.fk || '')));
+  await cp.locator('[data-fk="cord-reset"]').click();
+  await until(L, async () => JSON.stringify(await navKeys()) === JSON.stringify(before));
+  check('«الترتيب الأصلي» puts it back', JSON.stringify(await navKeys()) === JSON.stringify(before));
+  check('no section key outside the pattern is sent', /^[a-z][a-z0-9_-]*$/.test(second));
+
+  // English
+  await cp.locator('[data-fk="cln-en"]').check();
+  await until(L, () => L.evaluate(() => document.documentElement.lang === 'en' && !!window.YB_EN));
+  await L.waitForTimeout(400);
+  const navText = await L.locator('.a-nav').innerText();
+  check('English: the page turns left to right and the menu reads in English', await L.evaluate(() => document.documentElement.dir === 'ltr') && /Overview/.test(navText) && !/[؀-ۿ]/.test(navText), navText.replace(/\s+/g, ' ').slice(0, 200));
+  check('English: the settings panel reads in English', /Customise my account/.test(await cp.innerText()) && /Spacing/.test(await cp.innerText()));
+  const left = await L.evaluate(() => { const names = ['قائد النخيل', 'النخيل']; let all = 0, ar = 0; const w = document.createTreeWalker(document.querySelector('.a-app'), NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const t = n.nodeValue.trim(); if (!t || n.parentElement.closest('[hidden],script,style')) continue; all++; if (/[؀-ۿ]/.test(t) && !names.some(x => t.includes(x)) && t !== 'العربية') ar++; } return [ar, all]; });
+  check('English: almost all interface text is translated (names and the Arabic language name stay)', left[0] / left[1] < 0.08, JSON.stringify(left));
+  check('English is saved on the server', pref('l9@t.test').lang === 'en');
+  // a new page load comes up in English
+  await L.reload(); await settle(L);
+  await until(L, () => L.evaluate(() => document.documentElement.lang === 'en' && /Overview/.test(document.querySelector('.a-nav') ? document.querySelector('.a-nav').innerText : '')));
+  check('after a reload the account opens in English again', await L.evaluate(() => document.documentElement.lang === 'en' && /Overview/.test(document.querySelector('.a-nav').innerText)));
+  check('the English page has no console error', L.errs.length === 0, L.errs.join('|'));
+  // back to Arabic: the page reloads with the original text
+  await L.locator('[data-fk="cust-open"]').click();
+  await cp.locator('[data-fk="cln-ar"]').waitFor({ timeout: 8000 });
+  await Promise.all([L.waitForEvent('load', { timeout: 15000 }).catch(() => null), cp.locator('[data-fk="cln-ar"]').check()]);
+  await settle(L);
+  await until(L, () => L.evaluate(() => document.documentElement.lang === 'ar' && /نظرة عامة/.test(document.querySelector('.a-nav') ? document.querySelector('.a-nav').innerText : '')));
+  check('choosing «العربية» brings back the Arabic page, right to left', pref('l9@t.test').lang === 'ar' && await L.evaluate(() => document.documentElement.lang === 'ar' && document.documentElement.dir === 'rtl' && /نظرة عامة/.test(document.querySelector('.a-nav').innerText)));
+  check('the other choices are still in force after the reload', await html('dens-compact') && await html('lay-list') && await html('cor-round'));
+  check('leader console clean (0029)', L.errs.length === 0, L.errs.join('|'));
+  await L.close();
+
+  // another person is not touched
+  const M = await open(fake, { label: 'c29-member' });
+  await settle(M); await signInOk(M, 'm9@t.test'); await settle(M);
+  check('another account keeps its own (default) choices', await M.evaluate(() => document.documentElement.lang === 'ar' && !document.documentElement.classList.contains('dens-compact') && !document.documentElement.classList.contains('lay-list')));
+  check('member console clean (0029)', M.errs.length === 0, M.errs.join('|'));
+  await M.close();
+}
+
 section('source: no secrets, no logging, no HTML injection, no direct network');
 {
   const js = fs.readFileSync(path.join(SITE, 'js/account.js'), 'utf8');
@@ -2586,7 +2685,7 @@ let teamId = '';
   check('team created server-side with server-forced fields (draft, leader, 6-char code)', tm && tm.status === 'draft' && tm.leader_id === srv.id && /^[A-HJ-KM-NP-Z2-9]{6}$/.test(teamCode));
   check('roster starts with the leader (counter 1 / 7), status chip مسودة', (await L.locator('[data-counter]').innerText()) === '1 / 7' && (await L.locator('.a-teamcard .a-chip').first().innerText()) === 'مسودة');
   check('submit is disabled until 5 members; hint says how many are missing', await L.locator('button[data-fk=submit]').isDisabled() && /ينقصك 4/.test(await L.locator('.a-teamcard').innerText()));
-  check('the join code is shown big, ltr, with its explanation', (await L.locator('[data-code]').innerText()) === teamCode && (await L.locator('[data-code]').getAttribute('dir')) === 'ltr' && /لأعضاء فريقك ولأولياء أمورهم/.test(await L.locator('.a-codecard').innerText()));
+  check('the join code is shown big, ltr, with its explanation', (await L.locator('[data-code]').innerText()) === teamCode && (await L.locator('[data-code]').getAttribute('dir')) === 'ltr' && /لأعضاء الفريق وأولياء أمورهم/.test(await L.locator('.a-codecard').innerText()));
   check('the count rule is the content line from the registration form', (await L.locator('.a-roster').locator('xpath=..').innerText()).includes('إجمالي عدد الأعضاء: الحد الأدنى 5 والحد الأقصى 7، بما في ذلك قائد الفريق.'));
   // copy
   await L.locator('button[data-fk=copy-code]').click();
@@ -5463,10 +5562,10 @@ section('the bento look, «الخصم القادم», «تقويم المواع�
   const box = async sel => L.locator(sel).first().boundingBox();
   const run = await box('[data-run]'), opb = await box('[data-opp]'), k1 = await box('[data-kpis] .a-kpi:nth-child(1)'), k2 = await box('[data-kpis] .a-kpi:nth-child(2)');
   check('bento: «مشوار الفريق» (wide) and «الخصم القادم» (narrow) share a row, as tall as each other', Math.abs(run.y - opb.y) < 2 && run.width > opb.width * 1.6 && Math.abs(run.height - opb.height) < 2, JSON.stringify([run, opb]));
-  check('the first number is the feature tile (wider, white on a dark gradient)', k1.width > k2.width * 1.5 && await L.locator('[data-kpis] .a-kpi:nth-child(1) .a-kpi-v').evaluate(e => getComputedStyle(e).color === 'rgb(255, 255, 255)'));
+  check('the first number tile is wider, in the plain official colours (no gradient, dark text)', k1.width > k2.width * 1.5 && await L.locator('[data-kpis] .a-kpi:nth-child(1)').evaluate(e => getComputedStyle(e).backgroundImage === 'none' && getComputedStyle(e.querySelector('.a-kpi-v')).color !== 'rgb(255, 255, 255)'));
   check('the number tiles fill every row (no tile left beside a gap)', await L.locator('[data-kpis]').evaluate(g => { const W = g.getBoundingClientRect().width, rows = {}; [...g.children].forEach(c => { const r = c.getBoundingClientRect(); const k = Math.round(r.top); rows[k] = (rows[k] || 0) + r.width; }); const n = Object.keys(rows).length; return Object.values(rows).every(w => W - w < 12 * 8 && W - w >= 0) && Object.values(rows).every(w => w > W * 0.85) && n >= 1; }));
   check('the reading order is the page order (the welcome card first, then the next step)', await L.evaluate(() => { const k = [...document.querySelector('#sec-home .a-grid').children].filter(c => !c.hidden); return k[0].matches('[data-hero]') && k[1].matches('[data-next]') && k[0].getBoundingClientRect().top < k[1].getBoundingClientRect().top; }));
-  check('card headings carry an icon chip; no overflow at 1440px', await L.locator('[data-run] h3 .i').evaluate(e => getComputedStyle(e).borderRadius === '12px' && e.getBoundingClientRect().width === 36) && (await overflow(L)) <= 0);
+  check('card headings are plain words, no icon box (official look); no overflow at 1440px', await L.locator('[data-run] h3 .i').evaluate(e => getComputedStyle(e).display === 'none') && (await overflow(L)) <= 0);
   check('leader console clean (bento)', L.errs.length === 0, L.errs.join('|'));
   await close(L);
   const M = await open(fake, { label: 'bento-phone', mobile: true });
@@ -7140,7 +7239,7 @@ section('security round 2: local fonts, a shared device and signing out when idl
   const N = await open(null, { label: 'n22-fonts', path: 'index.html', config: 'none' });
   N.on('request', r => { if (/fonts\.(googleapis|gstatic)\.com|\.woff2/.test(r.url())) fontReq.push(r.url()); });
   await N.reload(); await N.waitForLoadState('networkidle');
-  const usedFont = await N.evaluate(() => document.fonts.check('16px "Readex Pro"', 'ينابيع') && document.fonts.check('16px "IBM Plex Sans Arabic"', 'ينابيع'));
+  const usedFont = await N.evaluate(() => document.fonts.check('16px "IBM Plex Sans Arabic"', 'ينابيع'));
   check('the fonts come from this site: no request to Google, and the Arabic fonts load', fontReq.length > 0 && fontReq.every(u => u.startsWith(ORIGIN + '/fonts/')) && usedFont, fontReq.slice(0, 3).join(' '));
   const hdr = fs.readFileSync(path.join(SITE, '_headers'), 'utf8');
   check('the content policy no longer allows Google\'s hosts', !/googleapis|gstatic/.test(hdr) && /font-src 'self' data:/.test(hdr));

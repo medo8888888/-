@@ -134,6 +134,7 @@ ICONS = {
     'arrow-up': '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
     'arrow-left': '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
     'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+    'chevron-up': '<path d="m18 15-6-6-6 6"/>',
     'check': '<path d="M20 6 9 17l-5-5"/>',
     'printer': '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
     'download': '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
@@ -414,6 +415,7 @@ def page(fn, title, body, desc, css=(), js=(), base=None, head=''):
 <link rel="stylesheet" href="css/play.css">
 <link rel="stylesheet" href="css/wow.css">
 <link rel="stylesheet" href="css/pwa.css">
+<link rel="stylesheet" href="css/official.css">
 <script src="data/kb.js" defer></script>
 <script src="js/main.js" defer></script>
 <script src="js/acct-nav.js" defer></script>

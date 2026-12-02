@@ -65,6 +65,7 @@
     s.setAttribute('stroke-linecap', 'round');
     s.setAttribute('stroke-linejoin', 'round');
     s.setAttribute('aria-hidden', 'true');
+    s.setAttribute('data-i', name);
     // the paths are produced by the page builder from core.ICONS (not user data); they are parsed as SVG, never as page HTML
     try {
       const doc = new DOMParser().parseFromString('<svg xmlns="' + SVGNS + '">' + (DATA.icons[name] || '') + '</svg>', 'image/svg+xml');
@@ -1126,7 +1127,10 @@
     if (!sh) return;
     S.lastGroups = groups.filter(Boolean);
     const hidden = (S.prefs && S.prefs.hidden_sections) || [];
-    const secs = groups.filter(g => g && g.nodes.some(Boolean) && (g.key === 'home' || !hidden.includes(g.key)));
+    const order = (S.prefs && S.prefs.section_order) || [];
+    const rank = g => g.key === 'home' ? -1 : (order.includes(g.key) ? order.indexOf(g.key) : 1000);
+    const secs = groups.filter(g => g && g.nodes.some(Boolean) && (g.key === 'home' || !hidden.includes(g.key)))
+      .map((g, i) => [g, i]).sort((a, b) => (rank(a[0]) - rank(b[0])) || (a[1] - b[1])).map(x => x[0]);
     const nodes = secs.map(g => h('section', { class: 'a-sec', id: 'sec-' + g.key, 'aria-labelledby': 'sec-h-' + g.key, 'data-sec': g.key },
       h('h2', { class: 'a-sec-h', id: 'sec-h-' + g.key, tabIndex: -1 }, icon(g.icon), h('span', { text: g.label })),
       h('div', { class: 'a-grid' + (g.one ? ' one' : '') }, g.nodes.filter(Boolean))));
@@ -1441,7 +1445,7 @@
       put(el,
         h('div', { class: 'a-bdgs-top' }, h('h3', { id: 'bdg-h' }, icon('award'), h('span', { text: 'إنجازات الفريق' })),
           h('span', { class: 'a-bdgs-n' }, rg, h('b', { text: `${got.length} من ${list.length}` }))),
-        fresh.length ? h('p', { class: 'a-bdgs-new', role: 'status' }, h('span', { 'aria-hidden': 'true', text: '🎉 ' }), `إنجاز جديد: ${fresh.map(b => b.title).join('، ')}`) : null,
+        fresh.length ? h('p', { class: 'a-bdgs-new', role: 'status' }, `إنجاز جديد: ${fresh.map(b => b.title).join('، ')}`) : null,
         h('ul', { class: 'a-bdgs-l' }, list.map(b => h('li', { class: 'a-bdg' + (b.on ? ' on' : '') + (fresh.includes(b) ? ' new' : ''), 'data-badge': b.key },
           h('span', { class: 'a-bdg-m', 'aria-hidden': 'true', text: b.mark }),
           h('b', { text: b.title }),
@@ -1536,7 +1540,7 @@
   function drawAdminHome(panel) {
     const me = A.profiles.find(p => p.id === A.me) || S.me || {};
     const go = (tab, fk, pre) => () => { if (pre) pre(); A.tab = tab; drawAdmin(fk || 'tab-' + tab); window.scrollTo({ top: 0, behavior: smooth() }); };
-    const hero = heroCard({ name: me.full_name, sub: 'لوحة إدارة المسابقة: كل ما يحتاج قرارك في مكان واحد.', actions: [
+    const hero = heroCard({ name: me.full_name, sub: 'إدارة المسابقة', actions: [
       ['راجع الفرق', 'users', go('teams'), 'teams'], ['الخطة والمؤشرات', 'route', go('plan'), 'plan'], ['أدوات الإدارة', 'grid', go('tools'), 'tools'], ['أدخل نتيجة', 'flag', go('results'), 'results'], ['اكتب إعلانًا', 'megaphone', go('comms'), 'comms'], ['تصدير Excel', 'download', go('export'), 'export']] });
     // «بانتظار قرارك»
     const wait = h('section', { class: 'a-card a-wait', 'aria-labelledby': 'wait-h', 'data-wait': '' });
@@ -1774,7 +1778,7 @@
       const any = rows.some(t => Number(t.pledged) > 0);
       el.hidden = false;
       put(el, h('h3', { id: 'race-h' }, icon('flag'), h('span', { text: 'الوفاء بالوعود بين الفرق هذا الأسبوع' })),
-        h('p', { class: 'a-lead', text: any ? 'كم عضوًا في كل فريق كتب وعده ووفّى به منذ السبت. أسماء الفرق وأعداد فقط.' : 'لم يكتب أي فريق وعوده هذا الأسبوع بعد. كن أول من يبدأ في فريقك.' }),
+        h('p', { class: 'a-lead', text: any ? 'كم عضوًا في كل فريق كتب وعده ووفّى به منذ السبت. أسماء الفرق وأعداد فقط.' : 'لم يكتب أي فريق وعوده هذا الأسبوع بعد.' }),
         h('ol', { class: 'a-race-l' }, rows.map(t => {
           const j = Number(t.joined) || 0, mineT = t.team_id === teamId;
           return h('li', { 'data-race-team': t.team_id, class: mineT ? 'me' : '', 'aria-current': mineT ? 'true' : null },
@@ -2107,9 +2111,9 @@
       if (settled && (!seen || fresh.length)) { const d = dashStore.get(); d.m = d.m || {}; d.m[S.uid || '-'] = got.map(b => b.key); dashStore.set(d); }
       const rg = FX.ring(got.length / list.length * 100);
       put(el, h('div', { class: 'a-bdgs-top' }, h('h3', { id: 'mym-h' }, icon('award'), h('span', { text: 'إنجازاتي' })), h('span', { class: 'a-bdgs-n' }, rg, h('b', { 'data-mym-n': '', text: `${got.length} من ${list.length}` }))),
-        h('p', { class: 'a-lead', text: 'محطاتك أنت في الرحلة، من وعودك وحفظك وأيام تطبيقك. للتشجيع فقط، ولا تدخل في نقاط الفريق.' }),
+        h('p', { class: 'a-lead', text: 'محطاتك من وعودك وحفظك وأيام تطبيقك. لا تدخل في نقاط الفريق.' }),
         streak >= 2 ? h('p', { class: 'a-plg-ok', 'data-mym-streak': '', role: 'status' }, icon('check'), h('span', { text: `وفّيت بوعدك ${streak === 2 ? 'أسبوعين متتاليين' : `${streak} أسابيع متتالية`}. استمر.` })) : null,
-        fresh.length ? h('p', { class: 'a-bdgs-new', role: 'status' }, h('span', { 'aria-hidden': 'true', text: '🎉 ' }), `إنجاز جديد: ${fresh.map(b => b.title).join('، ')}`) : null,
+        fresh.length ? h('p', { class: 'a-bdgs-new', role: 'status' }, `إنجاز جديد: ${fresh.map(b => b.title).join('، ')}`) : null,
         h('ul', { class: 'a-bdgs-l' }, list.map(b => h('li', { class: 'a-bdg' + (b.on ? ' on' : '') + (fresh.includes(b) ? ' new' : ''), 'data-mym': b.key },
           h('span', { class: 'a-bdg-m', 'aria-hidden': 'true', text: b.mark }), h('b', { text: b.title }),
           b.on ? h('small', { class: 'a-bdg-ok' }, icon('check'), h('span', { text: 'تحقّق' })) : h('small', { class: 'a-bdg-how', text: b.how + (b.need > 1 ? ` (${b.have} من ${b.need})` : '') })))));
@@ -2531,7 +2535,7 @@
       out.value = lines.join('\n');
     });
     const el = h('section', { class: 'a-card a-sum', 'aria-labelledby': 'tm-h', 'data-team-message': '' }, h('h3', { id: 'tm-h' }, icon('message'), h('span', { text: 'رسالة الأسبوع للفريق' })),
-      h('p', { class: 'a-lead', text: 'رسالة جاهزة لمجموعة فريقك: قيمة الأسبوع، والموعد القادم، وما بقي. فيها أعداد فقط بلا أسماء. عدّلها كما تحب ثم انسخها.' }), out,
+      h('p', { class: 'a-lead', text: 'رسالة لمجموعة الفريق: قيمة الأسبوع، والموعد القادم، وما بقي. أعداد فقط بلا أسماء. عدّلها ثم انسخها.' }), out,
       h('div', { class: 'a-actions' }, btn('حدّث الرسالة', 'repeat', 'btn-ghost', () => build().then(() => { msg.textContent = 'حُدّثت الرسالة.'; say(msg.textContent); }), { 'data-fk': 'tm-build' }),
         btn('انسخ', 'check', 'btn-primary', async () => { msg.textContent = (await copyText(out.value)) ? 'نُسخت الرسالة.' : 'تعذّر النسخ. حدّد النص وانسخه يدويًا.'; say(msg.textContent); }, { 'data-fk': 'tm-copy' })), msg);
     el.start = build;
@@ -2692,7 +2696,7 @@
         h('tbody', {}, rows.map(x => h('tr', { 'data-kpi': x[3] }, h('th', { scope: 'row', text: x[0] }), h('td', { text: x[1] }), h('td', {}, h('b', { text: x[2] })), h('td', {}, x[3] === 'none' ? null : chip(word[x[3]], x[3] === 'ok' ? 'ok' : 'warn')))))));
     });
     const el = h('section', { class: 'a-card a-adm a-tool-w a-sum', 'aria-labelledby': 'ir-h', 'data-tool-impact': '' }, h('h3', { id: 'ir-h' }, icon('landmark'), h('span', { text: 'تقرير الأثر' })),
-      h('p', { class: 'a-lead', text: 'مؤشرات الأثر في منهجية البرنامج مقابل مستهدفاتها، من بيانات الموقع. أرقام مجموعة فقط: لا اسم فريق ولا اسم طفل، فيصلح للشركاء والداعمين. أضف «الدروس المستفادة» بعد النسخ.' }), kp, out,
+      h('p', { class: 'a-lead', text: 'مؤشرات الأثر مقابل مستهدفاتها، من بيانات الموقع. أرقام مجموعة بلا أسماء فرق أو أطفال، للشركاء والداعمين. أضف «الدروس المستفادة» بعد النسخ.' }), kp, out,
       h('div', { class: 'a-actions' }, btn('حدّث التقرير', 'repeat', 'btn-ghost', () => build().then(() => { msg.textContent = 'حُدّث التقرير.'; say(msg.textContent); }), { 'data-fk': 'ir-build' }),
         btn('انسخ', 'check', 'btn-primary', async () => { await build(); msg.textContent = (await copyText(out.value)) ? 'نُسخ التقرير.' : 'تعذّر النسخ. حدّد النص وانسخه يدويًا.'; say(msg.textContent); }, { 'data-fk': 'ir-copy' })), msg);
     build();
@@ -2876,7 +2880,7 @@
       el.hidden = false;
       put(el, h('div', { class: 'a-bdgs-top' }, h('h3', { id: 'cer-h' }, icon('sparkles'), h('span', { text: 'عرض حفل الختام' })),
         chip(d.published ? 'النتائج مُعلنة' : 'النتائج غير مُعلنة بعد', d.published ? 'ok' : 'warn')),
-        h('p', { class: 'a-lead', text: 'شاشة كاملة للقاعة: أرقام الموسم، ثم الفرق من المركز الأخير إلى الأول، ثم التكريمات وأعمال الفرق. انتقل بالنقر أو بالأسهم أو بالمسافة، واخرج بـ Esc. العرض يكشف ما لم يُعلن بعد، فاعرضه في الحفل فقط.' }),
+        h('p', { class: 'a-lead', text: 'عرض بملء الشاشة للحفل: أرقام الموسم، ثم الترتيب من الأخير إلى الأول، ثم التكريمات وأعمال الفرق. التنقل بالنقر أو الأسهم أو المسافة، والخروج بـ Esc. يكشف ما لم يُعلن بعد، فلا تعرضه قبل الحفل.' }),
         h('ul', { class: 'a-tool-l' }, h('li', {}, h('span', { text: 'الفرق' }), h('b', { text: String(d.teams.length) })), h('li', {}, h('span', { text: 'التكريمات' }), h('b', { text: String(d.honours.length) })),
           h('li', {}, h('span', { text: 'أعمال معروضة (بموافقة أولياء الأمور على التصوير)' }), h('b', { text: String(rows.length) }))),
         h('label', { class: 'a-check', for: 'cer-first' }, first, h('span', { text: 'الاسم الأول فقط على الشاشة' })),
@@ -3331,7 +3335,7 @@
             Object.keys(l).sort().slice(0, -60).forEach(k => delete l[k]);   // keep two months
             mine.set({ deeds: l });
             J.send('yb_deed_mark', { day: tk, done: l[tk].length > 0 });
-            if (!did) { say('أحسنت. سُجّل فعل اليوم.'); FX.pulse(el.querySelector('.a-deed-w'), 'fx-tick'); }
+            if (!did) { say('سُجّل فعل اليوم.'); FX.pulse(el.querySelector('.a-deed-w'), 'fx-tick'); }
             paint('deed-done');
           }, { 'data-fk': 'deed-done', 'aria-pressed': String(did) }),
           btn('فكرة أخرى', 'repeat', 'btn-ghost', () => { off++; paint('deed-next'); }, { 'data-fk': 'deed-next' })),
@@ -3404,7 +3408,7 @@
           cur.done ? null : btn('وفّيت بوعدي', 'check', 'btn-primary', () => {
             all[sat].done = true; mine.set({ pledges: all, kept: (Number(mine.get().kept) || 0) + 1 });
             J.send('yb_pledge_done', { week: sat, done: true });
-            FX.confetti({ count: 36 }); say('أحسنت! وفّيت بوعدك هذا الأسبوع.');
+            FX.confetti({ count: 36 }); say('وفّيت بوعدك هذا الأسبوع.');
             paint(false, 'plg-edit');
           }, { 'data-fk': 'plg-done' }),
           btn(cur.done ? 'اكتب وعدًا جديدًا' : 'عدّل الوعد', 'repeat', 'btn-ghost', () => paint(true), { 'data-fk': 'plg-edit' })),
@@ -6636,7 +6640,7 @@
     put(L.boxes.code, 
       h('h3', { id: 'l-code-h' }, icon('lock'), h('span', { text: 'رمز الانضمام' })),
       h('p', { class: 'a-code', dir: 'ltr', 'aria-label': 'رمز الفريق: ' + code.split('').join(' '), 'data-code': '', text: code }),
-      h('p', { class: 'a-lead', text: 'أعطِ هذا الرمز لأعضاء فريقك ولأولياء أمورهم. يدخله العضو مع اسمه كما كتبته في القائمة ليربط حسابه بالفريق، ويدخله ولي الأمر مع اسم ابنه ليتابعه. لا تنشره علنًا.' }),
+      h('p', { class: 'a-lead', text: 'لأعضاء الفريق وأولياء أمورهم فقط، ولا يُنشر علنًا. يدخله العضو مع اسمه كما في القائمة، وولي الأمر مع اسم ابنه.' }),
       h('div', { class: 'a-actions' }, copy, regen));
   }
 
@@ -6893,6 +6897,45 @@
     return el;
   }
 
+  /* --- an own accent colour (0029): made dark enough for white text in the light theme, light enough in the dark one */
+  const hexRgb = x => /^#[0-9a-f]{6}$/i.test(x || '') ? [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16)) : null;
+  const lumOf = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const contrastOf = (a, b) => { const x = lumOf(a), y = lumOf(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const mixRgb = (c, t, k) => c.map((v, i) => Math.round(v + (t[i] - v) * k));
+  const rgbHex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+  function ownAccent(hex) {
+    const c = hexRgb(hex);
+    if (!c) return null;
+    const W = [255, 255, 255], K = [0, 0, 0], DS = [0x17, 0x1e, 0x21], DI = [0x03, 0x17, 0x1c];
+    let l = c, k = 0;
+    while (contrastOf(l, W) < 4.6 && k < 1) { k += 0.05; l = mixRgb(c, K, k); }
+    let d = c; k = 0;
+    while ((contrastOf(d, DS) < 4.6 || contrastOf(d, DI) < 4.6) && k < 1) { k += 0.05; d = mixRgb(c, W, k); }
+    return { light: rgbHex(l), light2: rgbHex(mixRgb(l, K, 0.22)), dark: rgbHex(d), dark2: rgbHex(mixRgb(d, W, 0.35)), adjusted: rgbHex(l) !== rgbHex(c) };
+  }
+  function paintOwnAccent(hex) {
+    const a = ownAccent(hex);
+    let st = document.getElementById('yb-own-acc');
+    if (!a) { if (st) st.remove(); return null; }
+    if (!st) { st = document.createElement('style'); st.id = 'yb-own-acc'; document.head.append(st); }
+    st.textContent = `html.acc-own{--brand:${a.light};--brand-2:${a.light2};--accent:${a.light}}html.acc-own[data-theme=dark]{--brand:${a.dark};--brand-2:${a.dark2};--accent:${a.dark}}`;
+    return a;
+  }
+  /* --- the language of the account pages (0029): English is a dictionary layer (js/i18n-en.js) over the Arabic page;
+     going back to Arabic reloads the page so every text is the original again */
+  function setLang(l) {
+    const de = document.documentElement;
+    if (l === 'en') {
+      de.lang = 'en'; de.dir = 'ltr';
+      if (window.YB_EN) { window.YB_EN.start(); return; }
+      if (document.getElementById('yb-en-js')) return;
+      const sc = document.createElement('script');
+      sc.id = 'yb-en-js'; sc.src = 'js/i18n-en.js';
+      sc.onload = () => { if (window.YB_EN && document.documentElement.lang === 'en') window.YB_EN.start(); };
+      document.head.append(sc);
+    } else if (de.lang === 'en') location.reload();
+  }
+
   /* --- personal settings (yb_my_prefs / yb_save_prefs): theme, accent, text size, hidden sections, notifications, picture */
   async function loadPrefs() {
     let r;
@@ -6900,10 +6943,16 @@
     applyPrefs(r && r.ok && r.data && typeof r.data === 'object' ? r.data : null);
   }
   function applyPrefs(p) {
-    S.prefs = p || { theme: 'auto', accent: 'teal', text_size: 'm', hidden_sections: [], notify_off: [], avatar_path: null, can_avatar: false };
+    S.prefs = p || { theme: 'auto', accent: 'teal', text_size: 'm', hidden_sections: [], notify_off: [], avatar_path: null, can_avatar: false,
+      lang: 'ar', density: 'comfy', layout: 'grid', corners: 'square', accent_hex: null, section_order: [] };
     const de = document.documentElement;
     Object.keys(PALETTE).forEach(k => de.classList.toggle('acc-' + k, k === S.prefs.accent && k !== 'teal'));
     ['l', 'xl'].forEach(k => de.classList.toggle('ts-' + k, S.prefs.text_size === k));
+    // 0029: density, layout, corners, an own colour, the language of the account pages
+    const own = paintOwnAccent(S.prefs.accent_hex);
+    [['dens-compact', S.prefs.density === 'compact'], ['lay-list', S.prefs.layout === 'list'], ['cor-round', S.prefs.corners === 'round'], ['acc-own', !!own]]
+      .forEach(([c, on]) => de.classList.toggle(c, on));
+    if (p) setLang(S.prefs.lang);
     if (p && S.prefs.theme && S.prefs.theme !== 'auto') {
       de.dataset.theme = S.prefs.theme;
       try { localStorage.setItem('yanabee-theme', S.prefs.theme); } catch (e) { /* storage blocked */ }
@@ -6940,6 +6989,16 @@
         async k => { if (await savePref({ accent: k })) saved('حُفظ اللون.'); }, 'swatches');
       const size = radios('csz', 'حجم الخط', Object.fromEntries(Object.keys(SIZES).map(k => [k, { label: SIZES[k] }])), p.text_size || 'm',
         async k => { if (await savePref({ text_size: k })) saved('حُفظ حجم الخط.'); });
+      // 0029
+      const has29 = 'lang' in p;
+      const lang = radios('cln', 'لغة حسابي', { ar: { label: 'العربية' }, en: { label: 'English' } }, p.lang || 'ar',
+        async k => { if (await savePref({ lang: k })) saved(k === 'en' ? 'Saved. Your account pages are now in English.' : 'حُفظت اللغة.'); });
+      const density = radios('cdn', 'المسافات', { comfy: { label: 'مريحة' }, compact: { label: 'متقاربة' } }, p.density || 'comfy',
+        async k => { if (await savePref({ density: k })) saved('حُفظت المسافات.'); });
+      const layout = radios('cly', 'عرض البطاقات', { grid: { label: 'شبكة' }, list: { label: 'عمود واحد' } }, p.layout || 'grid',
+        async k => { if (await savePref({ layout: k })) saved('حُفظ عرض البطاقات.'); });
+      const corners = radios('ccr', 'الزوايا', { square: { label: 'حادة' }, round: { label: 'دائرية' } }, p.corners || 'square',
+        async k => { if (await savePref({ corners: k })) saved('حُفظ شكل الزوايا.'); });
       // the sections of this screen (the overview always stays)
       const secs = (S.lastGroups || []).filter(g => g && !['home', 'journey', 'guide', 'lead'].includes(g.key));
       const hidden = p.hidden_sections || [];
@@ -6970,8 +7029,51 @@
         h('p', { class: 'a-hint', text: 'تصلك دائمًا التنبيهات المهمة: حالة الفريق، وموافقات الأهل، والتحكيم والنتائج، وقرارات الإدارة.' }), phonePushBox());
       put(el, h('div', { class: 'a-cust-h' }, h('h3', { id: 'cust-h' }, icon('sparkles'), h('span', { text: 'تخصيص حسابي' })),
           h('button', { type: 'button', class: 'a-link', text: 'إغلاق', onclick: () => el.close() })),
-        h('div', { class: 'a-cust-grid' }, h('div', {}, theme, accent, size), h('div', {}, pictureBox(), secBox, notes)), status);
+        // the 0029 choices show only once the database knows them (until then the server would ignore them)
+        h('div', { class: 'a-cust-grid' }, h('div', {}, has29 ? lang : null, theme, accent, has29 ? ownBox() : null, size, has29 ? density : null, has29 ? layout : null, has29 ? corners : null),
+          h('div', {}, pictureBox(), secBox, has29 ? orderBox(secs) : null, notes)), status);
     }
+    // 0029: an own colour; the page shows the shade it will use when the chosen one is too light or too dark to read
+    function ownBox() {
+      const p = P();
+      const cur = hexRgb(p.accent_hex) ? p.accent_hex : (PALETTE[p.accent] || PALETTE.teal)[1];
+      const inp = h('input', { type: 'color', value: cur, 'data-fk': 'cown', 'aria-describedby': 'cown-h' });
+      const hint = h('p', { class: 'a-hint', id: 'cown-h', 'data-cown-hint': '' });
+      const tell = () => { const a = ownAccent(inp.value); hint.textContent = a && a.adjusted ? `يصعب قراءة هذا اللون، فسيُستعمل أغمق منه قليلًا (${a.light}).` : 'لون واضح يصلح للأزرار والروابط.'; };
+      inp.addEventListener('input', tell);
+      tell();
+      return h('fieldset', { class: 'a-cust-set a-cust-own' }, h('legend', { text: 'لون من اختيارك' }),
+        h('div', { class: 'a-cust-ownrow' }, inp,
+          btn('استعمل هذا اللون', 'check', 'btn-ghost btn-sm', async () => { if (await savePref({ accent_hex: inp.value.toLowerCase() })) { saved('حُفظ لونك.'); paint(); focusIn('cown'); } }, { 'data-fk': 'cown-use' }),
+          p.accent_hex ? btn('عُد إلى الألوان الجاهزة', 'x', 'a-link', async () => { if (await savePref({ accent_hex: null })) { saved('عاد اللون الجاهز.'); paint(); focusIn('cown'); } }, { 'data-fk': 'cown-clear' }) : null),
+        hint);
+    }
+    // 0029: the order of the sections in the menu and on the page («نظرة عامة» stays first)
+    function orderBox(secs) {
+      if (!secs.length) return null;
+      const order = P().section_order || [];
+      const rank = g => order.includes(g.key) ? order.indexOf(g.key) : 1000;
+      const list = secs.map((g, i) => [g, i]).sort((a, b) => (rank(a[0]) - rank(b[0])) || (a[1] - b[1])).map(x => x[0]);
+      const move = async (i, d) => {
+        const keys = list.map(g => g.key);
+        const j = i + d;
+        if (j < 0 || j >= keys.length) return;
+        [keys[i], keys[j]] = [keys[j], keys[i]];
+        if (await savePref({ section_order: keys })) {
+          saved(`نُقل «${list[i].label}» ${d < 0 ? 'إلى أعلى' : 'إلى أسفل'}.`);
+          if (S.lastGroups) dashLayout(S.lastGroups);
+          paint(); focusIn(`cord-${d < 0 ? 'up' : 'dn'}-${list[i].key}`) || focusIn(`cord-${d < 0 ? 'dn' : 'up'}-${list[i].key}`);
+        }
+      };
+      return h('fieldset', { class: 'a-cust-set' }, h('legend', { text: 'ترتيب الأقسام' }),
+        h('p', { class: 'a-hint', text: 'تبقى «نظرة عامة» أولًا.' }),
+        h('ol', { class: 'a-cust-order', 'data-cust-order': '' }, list.map((g, i) => h('li', { 'data-ord': g.key }, h('span', { text: g.label }),
+          h('span', { class: 'a-cust-ob' },
+            i > 0 ? h('button', { type: 'button', class: 'a-ibtn', 'aria-label': `انقل «${g.label}» إلى أعلى`, 'data-fk': 'cord-up-' + g.key, onclick: () => move(i, -1) }, icon('chevron-up')) : null,
+            i < list.length - 1 ? h('button', { type: 'button', class: 'a-ibtn', 'aria-label': `انقل «${g.label}» إلى أسفل`, 'data-fk': 'cord-dn-' + g.key, onclick: () => move(i, 1) }, icon('chevron-down')) : null)))),
+        order.length ? btn('الترتيب الأصلي', 'repeat', 'a-link', async () => { if (await savePref({ section_order: [] })) { saved('عاد الترتيب الأصلي.'); if (S.lastGroups) dashLayout(S.lastGroups); paint(); focusIn('cord-reset'); } }, { 'data-fk': 'cord-reset' }) : null);
+    }
+    const focusIn = fk => { const f = el.querySelector(`[data-fk="${fk}"]`); if (f) { f.focus({ preventScroll: true }); return true; } return false; };
     function pictureBox() {
       const p = P();
       if (!p.can_avatar) return h('div', { class: 'a-cust-set' }, h('b', { class: 'a-l', text: 'صورتك' }),

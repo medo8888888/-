@@ -946,7 +946,7 @@ section('390px: no overflow, 44px targets; dark theme; keyboard; labels');
   check('dark theme is applied', (await p.evaluate(() => document.documentElement.dataset.theme)) === 'dark');
   await tab(p, 'football');
   const c = await p.evaluate(() => { const card = document.querySelector('.tn-card'); const cs = getComputedStyle(card); return { bg: cs.backgroundColor, ink: getComputedStyle(document.querySelector('.tn-tbl .tn-tn')).color, body: getComputedStyle(document.body).backgroundColor }; });
-  check('cards use the dark surface token and light text', c.bg === 'rgb(10, 31, 40)' && c.ink !== 'rgb(0, 0, 0)' && c.body === 'rgb(4, 19, 26)', JSON.stringify(c));
+  check('cards use the dark surface token and light text', c.bg === 'rgb(23, 30, 33)' && c.ink !== 'rgb(0, 0, 0)' && c.body === 'rgb(15, 20, 22)', JSON.stringify(c));
   const lum = rgb => { const m = rgb.match(/\d+/g).map(Number); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
   const ratio = await p.evaluate(() => { const f = e => getComputedStyle(e); const cells = [...document.querySelectorAll('.tn-chip, .tn-stamp, .tn-notes li, .tn-tabs .tn-tab')].slice(0, 12); return cells.map(e => [f(e).color, f(e).backgroundColor]); });
   check('dark theme: text colours are light enough on every sampled chip, stamp and note', ratio.every(([fg]) => lum(fg) > 110), JSON.stringify(ratio.filter(([fg]) => lum(fg) <= 110)));
