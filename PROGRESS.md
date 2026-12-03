@@ -275,6 +275,8 @@ offline with PGlite, then goes live in one apply (slice 20).
 
 53. [x] **Motion back** (owner, 3 Dec 2026: "why did you remove some animation"). The official restyle (item 50) had taken out movement along with decoration. Back now, with the flat colours kept: a small lift on hover for buttons, cards, the home doors and the dashboard numbers; a press on click; the click ripple; the section dots on wide screens; the tilt of the number icons; the shine on a newly earned badge. All of it stops for people who turn motion off. Still off: the floating blobs, the glass and the custom cursor (the "template" look). No database change.
 
+54. [x] **Phone notification texts redeployed** (owner, 3 Dec 2026: "do the phone notification texts"). The `yb-push` edge function is live as version 6 with the texts for every notification kind up to 0030 (parent links, adult players, team links, albums, ads; 64 kinds, each with its own words). Checked live: the GET answers with the public key only; a POST without the secret is refused (401). `push-fn.test.mjs` 31/31.
+
 **Live database, 15 Nov 2026:** the owner approved the prompts; `yb_0014_team_identity`, `yb_0015_journey`, `yb_0016_journey_social` and `yb_0017_admin_tools` are APPLIED to project `dhjmdiqausbcyhrguinl`. Checked live: 32 functions present, none runnable by visitors, 9 new tables locked with no direct grants, the logo column and the private logo bucket exist. The `yb-push` redeploy and the zip upload were done on 17 Nov 2026 (see item 43).
 
 25. [ ] *(Optional)* Private chess labels, Arabic email templates, a custom domain (SPEC 4.9); 🔒 a live quiz with a buzzer for hifz and fahm, only if the owner wants it (SPEC 4.11).
