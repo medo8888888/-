@@ -17,7 +17,6 @@
 .btn,.btn-sm,.a-tab,.chat-fab,.fx-ask,.yb-pass,.totop,.pwa-banner .btn{border-radius:6px!important;box-shadow:none!important}
 .btn-primary,.btn-primary:hover{background:var(--brand)!important;color:var(--on-brand)!important;box-shadow:none!important}
 .btn-primary:hover{background:var(--brand-2)!important}
-.btn:hover,.btn:focus-visible,.card:hover,.hp-door:hover,.a-alb-b:hover{transform:none!important}
 .btn-ghost{background:var(--surface)!important;border:1px solid var(--line-2)!important}
 .cta .btn-primary{background:#fff!important;color:var(--brand-2)!important}
 
@@ -46,7 +45,7 @@
 .hero-page{background:var(--bg)!important;border-bottom:1px solid var(--line)}
 
 /* ---- effects that read as a template: the custom cursor, ripples, the side dots */
-.wow-cursor,.fx-ripple,.fx-dots{display:none!important}
+.wow-cursor{display:none!important}
 
 /* ---- the assistant: a plain button in the corner */
 .chat-fab{padding:10px 16px!important;background:var(--brand)!important}
@@ -101,11 +100,9 @@ html.is-dash body{background-image:none!important;background:var(--bg)!important
 .a-app.dash .a-kpis>.a-kpi:first-child .fx-ring-t{stroke:var(--surface-3)!important}
 .a-app.dash .a-kpis>.a-kpi:first-child .fx-ring-v{stroke:var(--brand)!important}
 .a-kpi-i,.a-kpi.t-ok .a-kpi-i,.a-kpi.t-sun .a-kpi-i,.a-app.dash .a-kpis>.a-kpi:first-child .a-kpi-i{background:transparent!important;width:auto!important;height:auto!important;color:var(--muted)!important}
-.a-kpi:hover,.a-kpi:hover .a-kpi-i{transform:none!important;box-shadow:none!important}
 /* small boxes beside names and badges: plain */
 .a-staff-i,.a-staff-i.as,.a-staff-i.co{background:var(--surface-2)!important;color:var(--ink-2)!important;border-radius:6px!important}
 .a-bdg.on{background:var(--surface)!important}
-.a-bdg.on::after{display:none!important}
 .a-bdg.on .a-bdg-m{box-shadow:none!important}
 .a-tm{border-radius:8px!important}
 /* the side menu: the open section is marked by a line, not a pill */
@@ -167,3 +164,15 @@ html[dir=ltr] svg[data-i=arrow-left],html[dir=ltr] svg[data-i=send]{transform:sc
 @keyframes ad-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .a-ad-side{padding-top:46px!important}
 .a-ad-side .a-ad-img img,.a-ad-side .a-ad-img video{max-height:180px}
+
+/* ---- motion back (owner, 3 Dec 2026: "why did you remove some animation"): the flat colours stay, the movement
+   returns: a small lift on hover, the click ripple, the section dots, the number icons, the badge shine.
+   Everything here stops for people who turn motion off. */
+@media (prefers-reduced-motion:no-preference){
+  .btn,.card,.hp-door,.a-qa,.a-kpi,.a-card{transition:transform .18s ease,box-shadow .18s ease,background-color .18s ease,border-color .18s ease}
+  .btn:hover{transform:translateY(-1px)}
+  .btn:active{transform:translateY(0) scale(.98)}
+  .card:hover,.hp-door:hover,.a-qa:hover{transform:translateY(-2px);box-shadow:0 6px 16px -10px rgba(0,0,0,.25)!important}
+  .a-app.dash .a-kpi:hover{transform:translateY(-2px);box-shadow:0 8px 18px -12px rgba(0,0,0,.28)!important}
+  .a-kpi:hover .a-kpi-i{transform:rotate(-8deg) scale(1.1)}
+}
