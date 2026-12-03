@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build the Cloudflare Pages zip of the Yanabee site (the owner uploads it by hand; never auto-deploy).
+# Build the Cloudflare Pages zip of the Yanabee site (uploaded by hand), or, with OUT "-", only the staged folder that
+# Cloudflare Pages publishes when it builds from GitHub (tools/yanabee/pages_build.sh).
 #   bash tools/yanabee/make_zip.sh OUT.zip [STAGE_DIR]
 # - copies site/yanabee into a staging folder (the repo is not touched)
 # - 404.html: /yanabee/ absolute paths become / (the zip is served at the domain root)
@@ -40,7 +41,10 @@ if [ -f "$STAGE/site/sw.js" ]; then
   sed -i "s/^const VERSION = '[^']*';/const VERSION = 'z$V';/" "$STAGE/site/sw.js"
   grep -q "^const VERSION = 'z$V';" "$STAGE/site/sw.js" || { echo "sw.js version not stamped" >&2; exit 1; }
 fi
-rm -f "$OUT"
-(cd "$STAGE/site" && zip -qr -X "$OUT" .)
-echo "zip: $OUT ($(unzip -l "$OUT" | tail -1 | awk '{print $2}') files)"
+# OUT "-" only stages the site (Cloudflare Pages builds from GitHub with tools/yanabee/pages_build.sh)
+if [ "$OUT" != "-" ]; then
+  rm -f "$OUT"
+  (cd "$STAGE/site" && zip -qr -X "$OUT" .)
+  echo "zip: $OUT ($(unzip -l "$OUT" | tail -1 | awk '{print $2}') files)"
+fi
 echo "stage: $STAGE/site"
