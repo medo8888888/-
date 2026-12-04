@@ -176,3 +176,6 @@ html[dir=ltr] svg[data-i=arrow-left],html[dir=ltr] svg[data-i=send]{transform:sc
   .a-app.dash .a-kpi:hover{transform:translateY(-2px);box-shadow:0 8px 18px -12px rgba(0,0,0,.28)!important}
   .a-kpi:hover .a-kpi-i{transform:rotate(-8deg) scale(1.1)}
 }
+
+/* the photos are wrapped in <picture> for their WebP copy; the wrapper takes no box */
+picture.phw{display:contents}

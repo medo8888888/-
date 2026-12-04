@@ -664,5 +664,8 @@ def photo(name, cls='', pos=None, eager=False):
     """A decorative photo (assets/photos/<name>.jpg, relative URL so file:// works). alt is empty on purpose."""
     w, h, p = PHOTOS[name]
     load = 'fetchpriority="high" decoding="async"' if eager else 'loading="lazy" decoding="async"'
-    return (f'<img class="ph {cls}" src="assets/photos/{name}.jpg" alt="" width="{w}" height="{h}" {load} '
-            f'style="object-position:{pos or p}">')
+    # a WebP copy (tools/yanabee/make_webp.mjs) for browsers that read it, the JPEG for the rest; <picture> takes no
+    # box of its own (display:contents in official.css), so the photo lays out exactly as before
+    return (f'<picture class="phw"><source type="image/webp" srcset="assets/photos/{name}.webp">'
+            f'<img class="ph {cls}" src="assets/photos/{name}.jpg" alt="" width="{w}" height="{h}" {load} '
+            f'style="object-position:{pos or p}"></picture>')

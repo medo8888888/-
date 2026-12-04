@@ -249,7 +249,7 @@
 .consent header{display:grid;gap:2px;padding-bottom:10px;margin-bottom:10px;border-bottom:2px solid var(--line)}
 .consent header b{font:700 1.15rem var(--font-h);color:var(--head)}
 .consent header small{color:var(--muted)}
-.consent h4{margin:16px 0 8px;color:var(--head);font-size:.98rem}
+.consent h3{margin:16px 0 8px;color:var(--head);font-size:.98rem}
 .cf-note{margin:0;color:var(--muted);font-size:.9rem}
 .cf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px}
 .cf-row{display:flex;gap:8px;align-items:flex-end;min-height:34px}

@@ -65,8 +65,9 @@ def app():
     skeleton = ('<div class="tn-skel" aria-hidden="true"><i></i><i></i><i></i></div>'
                 '<p class="tn-nojs">تحتاج لوحة البطولة إلى تفعيل JavaScript في المتصفح. نظام البطولة مكتوب أدناه.</p>')
     return f'''
-<section class="sec tn-sec" aria-label="لوحة البطولة">
+<section class="sec tn-sec" aria-labelledby="tn-h">
   <div class="wrap">
+    <h2 id="tn-h" class="sr-only">لوحة البطولة</h2>
     <div id="tn-app" class="tn" data-tn aria-busy="true">{skeleton}</div>
   </div>
 </section>

@@ -93,7 +93,7 @@ def form():
         <button type="button" class="btn btn-primary" data-print-form>{ic('printer')}<span>اطبع الاستمارة</span></button>
         <button type="button" class="btn btn-ghost" data-print-consent>{ic('user-check')}<span>اطبع موافقات أولياء الأمور</span></button>
         <button type="button" class="btn btn-ghost" data-copy>{ic('file-text')}<span>انسخ نص الطلب</span></button>
-        <a class="btn btn-ghost" data-wa hidden target="_blank" rel="noopener">{ic('send')}<span>أرسل عبر واتساب</span></a>
+        <a class="btn btn-ghost" data-wa hidden href="https://wa.me/" target="_blank" rel="noopener">{ic('send')}<span>أرسل عبر واتساب</span></a>
       </div>
       <p class="f-hint" data-wa-note>رقم واتساب التسجيل تعلنه الجمعية أو المدرسة المنظِّمة؛ أرسل النص المنسوخ إليه أو سلّم الاستمارة المطبوعة.</p>
     </div>
@@ -109,10 +109,10 @@ def consent():
     <article class="consent rv" data-consent-tpl>
       <header><b>{t(strip_colon(c.title))}</b><small>مشروع ينابيع · المسابقة الأولى (سورة الصف)</small></header>
       <p class="cf-note">{t(c.paras[0])}</p>
-      <h4>{t(data.title)}</h4><div class="cf-grid">{rows}</div>
-      <h4>{t(ok.title)}</h4><p class="cf-box"><span class="box" aria-hidden="true"></span>{t(ok.paras[0])}</p>
+      <h3>{t(data.title)}</h3><div class="cf-grid">{rows}</div>
+      <h3>{t(ok.title)}</h3><p class="cf-box"><span class="box" aria-hidden="true"></span>{t(ok.paras[0])}</p>
       <div class="cf-row wide"><span>{t(ok.items[0].text)}</span><i></i></div>
-      <h4>{t(photo.title)}</h4><p class="cf-box"><span class="box" aria-hidden="true"></span>{t(photo.paras[0])}</p>
+      <h3>{t(photo.title)}</h3><p class="cf-box"><span class="box" aria-hidden="true"></span>{t(photo.paras[0])}</p>
       <div class="cf-sign"><span>اسم ولي الأمر:</span><i></i><span>التوقيع:</span><i></i><span>التاريخ:</span><i></i></div>
     </article>'''
     return f'''

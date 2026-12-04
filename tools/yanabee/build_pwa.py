@@ -58,6 +58,16 @@ HEADERS = '''# Cloudflare Pages response headers (written by tools/yanabee/build
 /manifest.webmanifest
   Content-Type: application/manifest+json; charset=utf-8
   Cache-Control: no-cache
+# Fonts carry their content hash in the name: kept for a year. Photos change rarely: 30 days. Styles and scripts keep
+# their names between versions: one hour, then served while the browser checks for a newer copy.
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+/assets/photos/*
+  Cache-Control: public, max-age=2592000
+/css/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+/js/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
