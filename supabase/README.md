@@ -155,3 +155,6 @@ npm run test:backend
 - الاختبارات هي المرجع الدقيق لكل قاعدة: `supabase/tests/rls.test.mjs`.
 
 </div>
+
+## Sign-in emails
+The Arabic sign-in email templates and how to put them in Supabase: [templates/README.md](templates/README.md).
