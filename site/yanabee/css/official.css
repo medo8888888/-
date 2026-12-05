@@ -1,0 +1,181 @@
+/* official.css — the plain, official look (owner, Dec 2026: "it feels AI generated" -> "clean and official").
+   Loaded last on every page. The colours, corners and shadows come from the tokens in base.css; this layer
+   removes what is left of the decoration: glass, gradients, glow, floating pills, icon boxes, cursor effects.
+   Nothing here hides content or information; only decoration goes. */
+
+/* ---- no glass, no glow anywhere */
+*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;text-shadow:none!important}
+
+/* ---- the top bar: a plain white bar across the page, not a floating rounded pill */
+.nav{padding:0!important}
+.nav-bar{border-radius:0!important;box-shadow:none!important;background:var(--surface)!important;border:0!important;border-bottom:1px solid var(--line)!important;max-width:none!important}
+.nav.scrolled .nav-bar{box-shadow:none!important}
+.nav-links a{border-radius:4px!important}
+.nav-links a.current,.nav-links a[aria-current]{background:transparent!important;color:var(--brand)!important;box-shadow:inset 0 -2px 0 var(--brand)!important}
+
+/* ---- buttons: square-ish, one solid colour, no lift */
+.btn,.btn-sm,.a-tab,.chat-fab,.fx-ask,.yb-pass,.totop,.pwa-banner .btn{border-radius:6px!important;box-shadow:none!important}
+.btn-primary,.btn-primary:hover{background:var(--brand)!important;color:var(--on-brand)!important;box-shadow:none!important}
+.btn-primary:hover{background:var(--brand-2)!important}
+.btn-ghost{background:var(--surface)!important;border:1px solid var(--line-2)!important}
+.cta .btn-primary{background:#fff!important;color:var(--brand-2)!important}
+
+/* ---- chips and tags: small labels, not pills */
+.chip,.tag,.kicker,.a-chip,.ybt-a,.tlink,.a-tlink,.ybad-tag,.a-ad-tag{border-radius:4px!important}
+.kicker{background:transparent!important;border:0!important;padding:0!important;box-shadow:none!important;color:var(--brand)!important}
+.kicker .i{display:none!important}
+
+/* ---- cards: a thin border, no shadow, small corners */
+.a-card,.card,.pl-card,.how-step,.try-card,.qp-card,.road-step,.q-card,.cb-card,.doc-sec,.ybn-i,.ybt-i,.ybad-c,.tg-card,.tn-card{box-shadow:none!important}
+
+/* ---- decorative icon boxes beside titles go; the words carry the meaning */
+.pl-ic,.how-ic,.try-ic,.qp-ic,.measure-ic,.doc-ic,.hp-ic,.tg-ic{display:none!important}
+.sec-head .i,.ybn-h .i{display:none!important}
+
+/* ---- the home hero: the photos stay, the glass boxes become a plain list */
+.hp-scrim{background:linear-gradient(to top,rgba(10,16,18,.86),rgba(10,16,18,.55))!important}
+.hp-what{gap:6px 22px!important}
+.hp-what li,.hp-what>*{background:transparent!important;border:0!important;padding:0!important;border-radius:0!important;box-shadow:none!important}
+.hp-door{background:rgba(0,0,0,.28)!important;border:1px solid rgba(255,255,255,.35)!important;border-radius:6px!important}
+.hp-door:hover{background:rgba(0,0,0,.45)!important}
+.hp-join{background:transparent!important;border:0!important;box-shadow:none!important;padding-inline:0!important}
+
+/* ---- page heads: plain, no coloured blobs */
+.hero-page,.hero-page::before,.hero-page::after{background-image:none!important}
+.hero-page{background:var(--bg)!important;border-bottom:1px solid var(--line)}
+
+/* ---- effects that read as a template: the custom cursor, ripples, the side dots */
+.wow-cursor{display:none!important}
+
+/* ---- the assistant: a plain button in the corner */
+.chat-fab{padding:10px 16px!important;background:var(--brand)!important}
+.chat{border-radius:8px!important}
+
+/* ---- the dashboard: fewer decorations */
+.a-card h3 .i,.a-sec-h .i{display:none!important}
+.a-tabs{border-radius:6px!important}
+.a-nav-l{border-radius:4px!important}
+
+/* ---- second round after the screenshots */
+.hero-home .btn-ghost,.hp-copy .btn-ghost,.cta .btn-ghost{background:transparent!important;border:1px solid rgba(255,255,255,.7)!important;color:#fff!important}
+.eyebrow{border-radius:4px!important;background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
+.eyebrow .eb-logo{display:none!important}
+.nav a.active,.nav a[aria-current="page"],.tabbar a.active,.tabbar a[aria-current="page"]{background:transparent!important;color:var(--brand)!important;box-shadow:inset 0 -2px 0 var(--brand)!important;border-radius:0!important}
+.hero-bg,.blob,.hero-page .blob,svg .blob{display:none!important}
+.links .pill{display:none!important}
+.links a.active{box-shadow:inset 0 -2px 0 var(--brand)!important;border-radius:0!important}
+.tabbar .active .i{background:transparent!important;padding:0!important;width:22px!important;height:22px!important}
+.tabbar .tab-ai .i{width:22px!important;height:22px!important;padding:0!important;margin-top:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:var(--ink-2)!important}
+.tabbar .tab-ai{color:var(--ink-2)!important}
+.tabbar{box-shadow:none!important;border-top:1px solid var(--line)!important;background:var(--surface)!important}
+/* the drops counter in the corner is a game, not information */
+.yb-pass{display:none!important}
+.tabbar a.active,.tabbar .active{background:transparent!important;box-shadow:inset 0 2px 0 var(--brand)!important}
+
+/* ---- third round: the dashboards (after the screenshots of the leader and admin desks) */
+html.is-dash body{background-image:none!important;background:var(--bg)!important}
+/* the welcome card: a plain white card with a coloured rule on the start side, no gradient, no floating blobs */
+.a-hero2{color:var(--ink)!important;background:var(--surface)!important;border:1px solid var(--line)!important;border-inline-start:4px solid var(--brand)!important;box-shadow:none!important;border-radius:var(--r)!important}
+.a-hero2-bg{display:none!important}
+.a-hero2-t h3{color:var(--head)!important;font-size:clamp(1.2rem,3.4vw,1.5rem)!important}
+.a-hero2-t p,.a-hero2-cd small{color:var(--ink-2)!important}
+.a-hero2 .a-tm{box-shadow:none!important;border:1px solid var(--line)!important;background:var(--surface-2)!important}
+.a-hero2-cd{background:var(--surface-2)!important;border:1px solid var(--line)!important}
+.fx-cd-c{background:var(--surface)!important;border:1px solid var(--line);border-radius:4px!important}
+.fx-cd-c small{color:var(--muted)!important}
+.a-qa{border-radius:6px!important;background:var(--surface)!important;border:1px solid var(--line-2)!important;color:var(--ink)!important}
+.a-qa:hover{background:var(--surface-2)!important}
+.a-qa .i{color:var(--brand)}
+.a-qa:focus-visible{outline-color:var(--brand)!important}
+/* cards: no tint, no big round corners, headings without icon chips */
+.a-app.dash .a-sec .a-card,.a-app.dash .a-home>.a-card{background:var(--surface)!important;border-radius:var(--r)!important}
+.a-app.dash .a-sec .a-card>h3>.i,.a-app.dash .a-sec .a-card>div>h3>.i,.a-app.dash .a-home>.a-card>h3>.i,.a-app.dash .a-home>.a-card>div>h3>.i{display:none!important}
+.a-app.dash .a-sec-h::after{border-radius:0!important;height:2px!important;background:var(--brand)!important}
+.a-next,.a-mday,.a-demo{background:var(--surface)!important}
+/* the numbers: all tiles alike, the first one is not a coloured feature tile */
+.a-app.dash .a-kpi{border-radius:var(--r)!important}
+.a-app.dash .a-kpis>.a-kpi:first-child{color:inherit!important;background:var(--surface)!important;border:1px solid var(--line)!important;border-top:3px solid var(--brand)!important;box-shadow:none!important}
+.a-app.dash .a-kpis>.a-kpi:first-child .a-kpi-l,.a-app.dash .a-kpis>.a-kpi:first-child .a-kpi-s{color:var(--ink-2)!important}
+.a-app.dash .a-kpis>.a-kpi:first-child .a-kpi-v{color:var(--head)!important}
+.a-app.dash .a-kpis>.a-kpi:first-child .fx-ring-t{stroke:var(--surface-3)!important}
+.a-app.dash .a-kpis>.a-kpi:first-child .fx-ring-v{stroke:var(--brand)!important}
+.a-kpi-i,.a-kpi.t-ok .a-kpi-i,.a-kpi.t-sun .a-kpi-i,.a-app.dash .a-kpis>.a-kpi:first-child .a-kpi-i{background:transparent!important;width:auto!important;height:auto!important;color:var(--muted)!important}
+/* small boxes beside names and badges: plain */
+.a-staff-i,.a-staff-i.as,.a-staff-i.co{background:var(--surface-2)!important;color:var(--ink-2)!important;border-radius:6px!important}
+.a-bdg.on{background:var(--surface)!important}
+.a-bdg.on .a-bdg-m{box-shadow:none!important}
+.a-tm{border-radius:8px!important}
+/* the side menu: the open section is marked by a line, not a pill */
+.a-app.dash .a-nav-l.on,.a-app.dash .a-side-nav .a-tab[aria-selected=true]{background:var(--surface-2)!important;border-radius:4px!important;box-shadow:inset -3px 0 0 var(--brand)!important}
+[dir=ltr] .a-app.dash .a-nav-l.on{box-shadow:inset 3px 0 0 var(--brand)!important}
+/* the phone bar in the dashboard: the open tab is marked by a line on top, not a tinted box behind the icon */
+.a-dock-b{border-radius:0!important}
+.a-dock-b.on .i{background:transparent!important}
+.a-dock-b.on{box-shadow:inset 0 2px 0 var(--brand)!important}
+.a-tbadge{border-radius:4px!important}
+
+/* ---- personal choices (migration 0029): density, one column, rounded corners, the order list, the own colour */
+.a-cust-order{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:4px}
+.a-cust-order li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px 2px 10px;border:1px solid var(--line);border-radius:4px;background:var(--surface)}
+[dir=rtl] .a-cust-order li{padding:2px 10px 2px 2px}
+.a-cust-ob{display:flex;gap:2px}
+.a-ibtn{display:inline-grid;place-items:center;width:44px;height:44px;border:0;border-radius:4px;background:transparent;color:var(--ink-2);cursor:pointer}
+.a-ibtn:hover{background:var(--surface-2);color:var(--brand)}
+.a-ibtn:focus-visible{outline:3px solid var(--brand);outline-offset:-3px}
+.a-ibtn .i{width:20px;height:20px}
+.a-cust-ownrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.a-cust-ownrow input[type=color]{width:56px;height:44px;padding:2px;border:1px solid var(--line-2);border-radius:4px;background:var(--surface);cursor:pointer}
+html.dens-compact .a-card{padding:12px 14px!important}
+html.dens-compact .a-grid,html.dens-compact .a-home,html.dens-compact .a-main{gap:10px!important}
+html.dens-compact .a-sec{gap:8px!important}
+html.dens-compact .a-kpi{padding:10px 12px!important}
+html.dens-compact .a-sec-h{font-size:1.15rem!important}
+html.lay-list .a-app.dash .a-sec>.a-grid,html.lay-list .a-app.dash .a-home,html.lay-list .a-grid,html.lay-list .a-home{grid-template-columns:minmax(0,1fr)!important}
+html.lay-list .a-app.dash .a-sec>.a-grid>*,html.lay-list .a-app.dash .a-home>*{grid-column:1/-1!important}
+html.cor-round{--r:14px;--r-sm:10px;--r-lg:18px}
+html.cor-round .a-card,html.cor-round .a-hero2,html.cor-round .a-app.dash .a-kpi,html.cor-round .a-app.dash .a-sec .a-card,html.cor-round .a-app.dash .a-home>.a-card{border-radius:14px!important}
+html.cor-round .btn,html.cor-round .btn-sm,html.cor-round .a-qa,html.cor-round .a-tab,html.cor-round .chat-fab{border-radius:999px!important}
+html.cor-round .chip,html.cor-round .a-chip,html.cor-round .a-tbadge,html.cor-round .a-nav-l{border-radius:999px!important}
+/* English (0029): the dashboard reads left to right; Latin text uses the same family */
+html[lang=en] .a-app{font-feature-settings:normal}
+html[lang=en] [dir=ltr] .a-nav-l.on,html[lang=en] .a-app.dash .a-nav-l.on{box-shadow:inset 3px 0 0 var(--brand)!important}
+/* in English the arrows point the way the text reads */
+html[dir=ltr] svg[data-i=arrow-left],html[dir=ltr] svg[data-i=send]{transform:scaleX(-1)}
+
+/* ---- the side ad spot and video ads (migration 0030): noticed, never in the way */
+.a-ad-x{position:absolute;top:0;inset-inline-end:0;display:grid;place-items:center;width:44px;height:44px;border:0;background:transparent;color:var(--muted);cursor:pointer;border-radius:4px;z-index:1}
+.a-ad-x:hover{color:var(--ink);background:var(--surface-2)}
+.a-ad-x:focus-visible{outline:3px solid var(--brand);outline-offset:-3px}
+.a-ad-x .i{width:16px;height:16px}
+.a-ad .a-ad-tag{inset-inline-end:46px!important;border-radius:4px!important}
+.a-ad{border-style:solid!important;border-top:3px solid var(--brand)!important}
+.a-ad-img video{width:84px;height:84px;object-fit:cover;border-radius:6px;display:block;background:#000}
+.a-ad-side{display:grid!important;gap:10px!important;align-items:start!important;padding:14px!important}
+.a-ad-side .a-ad-img img,.a-ad-side .a-ad-img video{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:6px}
+.a-ad-side .a-ad-t b{font-size:1rem}
+.a-ad-side .a-ad-t p{font-size:.88rem;margin:2px 0 0}
+.a-side-ad{margin-top:4px;padding-top:10px;border-top:1px solid var(--line)}
+.a-side-ad .a-ad{margin:0}
+@media (max-width:900px){.a-side-ad{display:none!important}}
+@media (min-width:901px){.a-ad-inline{display:none!important}}
+.a-ad-prev{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.a-ad-prev img,.a-ad-prev video{max-width:220px;max-height:160px;border-radius:6px;border:1px solid var(--line);background:#000}
+@media (prefers-reduced-motion:no-preference){.a-ad,.ybad-c{animation:ad-in .5s ease-out both}}
+@keyframes ad-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.a-ad-side{padding-top:46px!important}
+.a-ad-side .a-ad-img img,.a-ad-side .a-ad-img video{max-height:180px}
+
+/* ---- motion back (owner, 3 Dec 2026: "why did you remove some animation"): the flat colours stay, the movement
+   returns: a small lift on hover, the click ripple, the section dots, the number icons, the badge shine.
+   Everything here stops for people who turn motion off. */
+@media (prefers-reduced-motion:no-preference){
+  .btn,.card,.hp-door,.a-qa,.a-kpi,.a-card{transition:transform .18s ease,box-shadow .18s ease,background-color .18s ease,border-color .18s ease}
+  .btn:hover{transform:translateY(-1px)}
+  .btn:active{transform:translateY(0) scale(.98)}
+  .card:hover,.hp-door:hover,.a-qa:hover{transform:translateY(-2px);box-shadow:0 6px 16px -10px rgba(0,0,0,.25)!important}
+  .a-app.dash .a-kpi:hover{transform:translateY(-2px);box-shadow:0 8px 18px -12px rgba(0,0,0,.28)!important}
+  .a-kpi:hover .a-kpi-i{transform:rotate(-8deg) scale(1.1)}
+}
+
+/* the photos are wrapped in <picture> for their WebP copy; the wrapper takes no box */
+picture.phw{display:contents}

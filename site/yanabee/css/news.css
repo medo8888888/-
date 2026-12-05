@@ -1,0 +1,75 @@
+/* «آخر الإعلانات» strip (js/yb-news.js): home page and tournament board */
+.yb-news{padding:clamp(18px,3vw,28px) 0}
+.yb-news[hidden]{display:none}
+.ybn-h{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:clamp(1.1rem,2.4vw,1.35rem);color:var(--ink)}
+.ybn-h .i{width:22px;height:22px;color:var(--brand)}
+.ybn-l{list-style:none;margin:0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.ybn-i{display:grid;gap:6px;align-content:start;padding:14px 16px;border-radius:var(--r-sm,14px);background:var(--surface);border:1px solid var(--line);border-inline-start:4px solid var(--brand)}
+.ybn-d{font-size:.85rem;color:var(--ink-2)}
+.ybn-t{margin:0;font-size:1.05rem;color:var(--ink);line-height:1.6}
+.ybn-b{margin:0;line-height:1.85;color:var(--ink-2);white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.ybn-i.open .ybn-b{display:block;-webkit-line-clamp:unset}
+.ybn-more{justify-self:start;min-height:40px;padding:6px 2px;border:0;background:none;color:var(--brand);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.ybn-more:focus-visible{outline:3px solid var(--brand);outline-offset:2px;border-radius:6px}
+/* «النتائج النهائية» (js/yb-results.js) */
+.ybr-lead{margin:0 0 12px;color:var(--ink-2);line-height:1.8}
+.ybr-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:var(--r-sm,14px);background:var(--surface)}
+.ybr-t{width:100%;min-width:620px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.ybr-t th,.ybr-t td{padding:10px 8px;text-align:center;border-bottom:1px solid var(--line);color:var(--ink)}
+.ybr-t thead th{font-size:.85rem;color:var(--ink-2);background:var(--surface-2,var(--surface))}
+.ybr-t tbody th{text-align:start;font-weight:700}
+.ybr-t td:last-child{font-weight:800}
+.ybr-t tr.ybr-top{background:color-mix(in oklab,var(--brand) 9%,var(--surface))}
+/* «من مشاريع الفرق» (js/yb-projects.js): accepted work the admin put on the home page */
+.ybp-lead{margin:0 0 14px;color:var(--ink-2);line-height:1.8}
+.ybp-l{list-style:none;margin:0;padding:0;display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.ybp-i{display:grid;align-content:start;overflow:hidden;border-radius:var(--r-sm,14px);background:var(--surface);border:1px solid var(--line)}
+.ybp-pics{display:grid;gap:2px;background:var(--line)}
+.ybp-pics.many{grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr}
+.ybp-pics img{display:block;width:100%;height:100%;aspect-ratio:3/2;object-fit:cover;background:var(--surface-2,var(--surface))}
+.ybp-pics.many img:first-child{grid-row:span 2;aspect-ratio:auto;min-height:180px}
+.ybp-pics.many img:not(:first-child){aspect-ratio:auto;min-height:89px}
+.ybp-b{display:grid;gap:6px;padding:14px 16px}
+.ybp-team{margin:0;font-size:.85rem;font-weight:700;color:var(--brand)}
+.ybp-t{margin:0;font-size:1.08rem;line-height:1.6;color:var(--ink)}
+.ybp-meta{margin:0;font-size:.85rem;color:var(--ink-2)}
+.ybp-s,.ybp-r{margin:0;line-height:1.85;color:var(--ink-2);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.ybp-r{-webkit-line-clamp:2;color:var(--ink);font-weight:600}
+/* 0027: team pages, places, the public library */
+.ybt-g{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.ybt-i{padding:14px 16px;border-radius:14px;background:var(--surface);border:1px solid var(--line);min-width:0}
+.ybt-n{margin:0 0 6px;font-size:1.05rem;overflow-wrap:anywhere}
+.ybt-k,.ybt-ad{margin:0 0 6px;font-size:.88rem;color:var(--ink-2);line-height:1.7;overflow-wrap:anywhere}
+.ybt-l{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.ybt-a{display:inline-flex;align-items:center;min-height:44px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);color:var(--brand);font-weight:700;text-decoration:none;overflow-wrap:anywhere}
+.ybt-a:hover{border-color:var(--brand)}
+.ybl-t{border:0;padding:4px 0;text-decoration:underline;text-underline-offset:3px}
+/* 0028: a paid ad spot */
+.yb-ad{padding:10px 0}
+.ybad-c{position:relative;display:flex;gap:14px;align-items:center;padding:14px 16px;border-radius:14px;background:var(--surface);border:1px dashed var(--line)}
+.ybad-tag{position:absolute;top:8px;inset-inline-end:12px;font-size:.75rem;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2)}
+.ybad-img{width:96px;height:96px;object-fit:cover;border-radius:12px;flex:none}
+.ybad-t{display:flex;flex-direction:column;gap:3px;min-width:0;padding-inline-end:56px}
+.ybad-adv{color:var(--ink-2)}
+.ybad-title{font-size:1.05rem;overflow-wrap:anywhere}
+.ybad-b{margin:0;color:var(--ink-2);line-height:1.7;overflow-wrap:anywhere}
+.ybad-l{align-self:flex-start}
+
+/* the side ad spot (migration 0030): a small card at the end of the page; a column in the margin on very wide screens */
+.ybad-side{display:block;max-width:420px;margin:28px auto;padding:0 18px}
+.ybad-side[hidden]{display:none}
+.ybad-x{position:absolute;top:0;inset-inline-end:0;width:44px;height:44px;border:0;background:transparent;color:var(--muted);font-size:1.3rem;line-height:1;cursor:pointer;border-radius:4px}
+.ybad-x:hover{color:var(--ink);background:var(--surface-2)}
+.ybad-x:focus-visible{outline:3px solid var(--brand);outline-offset:-3px}
+.ybad-c .ybad-tag{inset-inline-end:46px}
+.ybad-c{border:1px solid var(--line)!important;border-top:3px solid var(--brand)!important;border-radius:8px!important}
+.ybad-vid{background:#000}
+.ybad-side-c{flex-direction:column;align-items:stretch;padding:14px}
+.ybad-side-c .ybad-img{width:100%;height:auto;aspect-ratio:4/3}
+.ybad-side-c .ybad-t{padding-inline-end:0}
+@media (min-width:1600px){
+  .ybad-side{position:fixed;z-index:30;top:140px;inset-inline-end:16px;width:min(220px,calc((100vw - 1200px) / 2 - 32px));margin:0;padding:0;max-height:calc(100vh - 260px);overflow:auto}
+}
+@media print{.ybad-side{display:none!important}}
+.ybad-side-c{padding-top:46px!important}
+.ybad-side-c .ybad-img{max-height:180px;object-fit:cover}
