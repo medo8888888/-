@@ -7171,7 +7171,7 @@ section('team links, places, albums and the library (0027)');
     await A.locator('form[aria-label="تعديل المكان"] button[type=submit]').click();
     await until(A, () => mq.area === 'حي الزهور');
     check('the admin saves the mosque\'s neighbourhood and what happens there', mq.kind === 'mosque' && mq.area === 'حي الزهور' && mq.tags.join() === 'board,register');
-    await A.locator(`[data-place="${mq.id}"]`).filter({ hasText: 'نقطة تسجيل واستفسار' }).waitFor({ timeout: 8000 });
+    await A.locator('[data-places-desk] form[aria-label="تعديل المكان"]').waitFor({ state: 'detached', timeout: 8000 });   // the list has redrawn
     const plT = await txt(A.locator(`[data-places-desk] [data-place="${mq.id}"]`));
     check('the list shows the neighbourhood and the tags in words', /حي الزهور/.test(plT) && /لوحة إعلانات المسابقة/.test(plT), plT);
     await A.locator(`[data-fk="ple-${mq.id}"]`).click();
@@ -7655,12 +7655,12 @@ section('feedback rounds after each stage (0032)');
   await until(A, () => fake.fbRounds.length === 1);
   check('«افتح الجولة وأبلغهم» opens a round for everybody; parents, leaders and members are told', fake.fbRounds[0].audience === 'all'
     && ['p32@t.test', 'l32@t.test', 'm32@t.test'].every(e => fake.notes.some(n => n.kind === 'feedback_open' && n.user_id === fake.profileByEmail(e).id)));
-  await D.locator('[data-fk="fbd-title"]').waitFor({ timeout: 8000 });
+  await D.locator(`[data-fbd-round="${fake.fbRounds[0].id}"]`).waitFor({ timeout: 8000 });   // the board has redrawn with the new round
   await D.locator('[data-fk="fbd-title"]').fill('رأي أولياء الأمور في اللقاءات');
   await D.locator('[data-fk="fbd-aud"]').selectOption('parent');
   await D.locator('button[type=submit]').click();
   await until(A, () => fake.fbRounds.length === 2);
-  check('a round for parents only tells the parents', fake.notes.filter(n => n.kind === 'feedback_open' && n.data.round_id === fake.fbRounds[1].id).every(n => n.user_id === par.id));
+  check('a round for parents only tells the parents', fake.fbRounds.length === 2 && fake.notes.filter(n => n.kind === 'feedback_open' && n.data.round_id === fake.fbRounds[1].id).every(n => n.user_id === par.id));
   check('the admin console clean (0032, opening)', A.errs.length === 0, A.errs.join('|'));
   await close(A);
 
