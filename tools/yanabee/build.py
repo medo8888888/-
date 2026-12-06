@@ -12,7 +12,7 @@ import sys
 import traceback
 
 MODULES = ['page_index', 'page_teams', 'page_operations', 'page_quran', 'page_learn', 'page_lab', 'page_competition', 'page_register',
-           'page_leaders', 'page_method', 'page_tournament', 'page_account', 'page_privacy', 'page_404', 'build_kb', 'build_i18n',
+           'page_leaders', 'page_method', 'page_tournament', 'page_account', 'page_privacy', 'page_faq', 'page_mosques', 'page_404', 'build_kb', 'build_i18n',
            'build_pwa']  # last: the service worker's version and saved files come from the built pages
 
 if __name__ == '__main__':

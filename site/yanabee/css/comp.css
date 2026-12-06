@@ -332,3 +332,13 @@
 @media(max-width:640px){.track-f{grid-template-columns:1fr}.track-f .btn{justify-self:stretch}}
 @media print{.send,.sent,#track{display:none!important}}
 .send[hidden],.sent[hidden],.track-f[hidden],.track-mine[hidden]{display:none}
+/* faq.html: the search box above the questions */
+.faq-find{padding-block:18px 0}
+.faq-search{display:flex;align-items:center;gap:10px;max-width:640px;margin-inline:auto;padding:0 14px;border:1px solid var(--line);
+  border-radius:var(--r-sm);background:var(--surface);box-shadow:var(--shadow-sm)}
+.faq-search:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 22%,transparent)}
+.faq-search .i{flex:none;width:20px;height:20px;color:var(--muted)}
+.faq-search input{flex:1;min-width:0;border:0;background:none;padding:14px 0;font:inherit;color:inherit;outline:none}
+.faq-none{max-width:640px;margin:12px auto 0;text-align:center;color:var(--muted)}
+.faq-list details.fold[hidden],.dp-sec[hidden],.faq-none[hidden]{display:none}
+@media print{.faq-find{display:none}}

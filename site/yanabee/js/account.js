@@ -2076,7 +2076,7 @@
       });
     }
     // three groups instead of one long page: what the admin does every week, around the matches, and with the leaders
-    const groups = [['week', 'هذا الأسبوع', [th, aw, weekReportCard()]], ['matches', 'المباريات', [qualifiedDesk(), appealsDesk(false), matchStaffDesk(), incidentsDesk()]], ['leaders', 'القادة', [tk, leadReviewDesk(), leadMeetDesk(), teamLinksDesk()]], ['impact', 'الأثر', [impactReportCard(), attendBoardCard(), surveyDesk()]], ['privacy', 'الخصوصية', [linkRequestsCard('alr', true), adultsDesk(), privacyDesk(false), photoConsentDesk()]],
+    const groups = [['week', 'هذا الأسبوع', [th, aw, weekReportCard()]], ['matches', 'المباريات', [qualifiedDesk(), appealsDesk(false), matchStaffDesk(), incidentsDesk()]], ['leaders', 'القادة', [tk, leadReviewDesk(), leadMeetDesk(), teamLinksDesk()]], ['impact', 'الأثر', [impactReportCard(), feedbackDesk(), attendBoardCard(), surveyDesk()]], ['privacy', 'الخصوصية', [linkRequestsCard('alr', true), adultsDesk(), privacyDesk(false), photoConsentDesk()]],
       ['closing', 'الختام', [honoursDesk(), ceremonyCard(), certCard(true), teamReportCard(null, A.teams.filter(t => t.status === 'approved' && !t.waitlist).map(t => ({ id: t.id, name: t.name })))]]];
     const boxes = groups.map(g => h('div', { class: 'a-home', 'data-tools-group': g[0], hidden: g[0] !== (A.toolsGroup || 'week') }, g[2]));
     const tabs = groups.map(g => h('button', { type: 'button', class: 'a-deed-c', 'aria-pressed': String(g[0] === (A.toolsGroup || 'week')), 'data-fk': 'tg-' + g[0], onclick: () => {
@@ -2652,6 +2652,100 @@
             const b = e.currentTarget; b.disabled = true;
             YB.rpc('yb_survey_open', { open: !d.open }).then(x => { b.disabled = false; if (!x.ok) { msg.textContent = errMsg(x, IM_ERR); msg.hidden = false; say(msg.textContent); return; } say(d.open ? 'أُغلق الاستبيان. تبقى الإجابات محفوظة.' : 'فُتح الاستبيان، ووصل إشعار لأولياء الأمور.'); load('svd-toggle'); });
           }, { 'data-fk': 'svd-toggle' })));
+        if (focus) focusIn(el, focus);
+      });
+    }
+    load();
+    return el;
+  }
+  // feedback rounds (0032): after each stage the admin asks everybody, or one role, for stars and two short lines
+  const FB_AUD = { all: 'الجميع', parent: 'أولياء الأمور', leader: 'القادة', member: 'الأعضاء' };
+  const FB_STARS = ['ضعيف', 'مقبول', 'جيد', 'جيد جدًا', 'ممتاز'];
+  const FB_ERR = { too_many_open: 'يوجد 3 جولات مفتوحة. أغلق واحدة أولًا.', round_closed: 'أُغلقت هذه الجولة.', not_found: 'لم تعد هذه الجولة متاحة. حدّث الصفحة.',
+    invalid_data: 'اختر عدد النجوم، واكتب عنوانًا من 3 أحرف على الأقل.' };
+  // everybody: the open rounds for my role
+  function feedbackCard() {
+    const el = h('section', { class: 'a-card a-fb', 'aria-labelledby': 'fb-h', 'data-feedback': '', hidden: true });
+    function round(f) {
+      const a = f.answer || {}, name = uid('fb'), msg = h('p', { class: 'a-live-msg', role: 'alert', hidden: true });
+      const stars = FB_STARS.map((s, i) => { const id = uid('f'); return [h('input', { type: 'radio', id, name, value: i + 1, checked: a.rating === i + 1, 'data-fk': `fb-${f.id}-${i + 1}` }), id, s]; });
+      const gid = uid('f'), bid = uid('f');
+      const good = h('textarea', { id: gid, rows: 2, maxLength: 400, 'data-fk': 'fb-good-' + f.id, placeholder: 'اختياري' });
+      const better = h('textarea', { id: bid, rows: 2, maxLength: 400, 'data-fk': 'fb-better-' + f.id, placeholder: 'اختياري' });
+      good.value = a.good || ''; better.value = a.better || '';
+      return h('div', { class: 'a-fb-r', 'data-fb-round': f.id },
+        h('div', { class: 'a-bdgs-top' }, h('b', { text: f.title }), chip(f.answer ? 'وصل رأيك' : 'بانتظار رأيك', f.answer ? 'ok' : 'warn')),
+        h('fieldset', { class: 'a-sv-q a-fb-stars' }, h('legend', { text: 'كيف كانت هذه المرحلة؟' }),
+          h('div', { class: 'a-sv-s' }, stars.map(([inp, id, s], i) => h('label', { class: 'a-check', for: id }, inp, h('span', { text: `${'★'.repeat(i + 1)} ${s}` }))))),
+        fField('ما الذي أعجبك؟', good, gid), fField('ما الذي نحسّنه؟', better, bid), msg,
+        h('div', { class: 'a-actions' }, btn(f.answer ? 'حدّث رأيي' : 'أرسل رأيي', 'send', 'btn-primary', e => {
+          const on = stars.find(s => s[0].checked), b = e.currentTarget;
+          if (!on) { msg.textContent = 'اختر عدد النجوم أولًا.'; msg.hidden = false; say(msg.textContent); stars[0][0].focus(); return; }
+          b.disabled = true;
+          YB.rpc('yb_feedback_save', { round_id: f.id, rating: Number(on[0].value), good: good.value || null, better: better.value || null }).then(x => {
+            b.disabled = false;
+            if (!x.ok) { if (sessionLost(x)) return; msg.textContent = errMsg(x, FB_ERR); msg.hidden = false; say(msg.textContent); return; }
+            say('وصل رأيك. شكرًا لك.'); load('fb-send-' + f.id);
+          });
+        }, { 'data-fk': 'fb-send-' + f.id })));
+    }
+    function load(focus) {
+      YB.rpc('yb_feedback_mine', {}).then(r => {
+        const list = r && r.ok && Array.isArray(r.data) ? r.data : [];
+        if (!list.length) { el.hidden = true; put(el); return; }
+        el.hidden = false;
+        put(el, h('h3', { id: 'fb-h' }, icon('message'), h('span', { text: 'رأيك يهمّنا' })),
+          h('p', { class: 'a-lead', text: 'سؤال سريع بعد كل مرحلة. تقرأ الإدارة الإجابات مجموعةً، ولا يظهر اسمك بجانب رأيك. يمكنك تعديل رأيك ما دامت الجولة مفتوحة.' }),
+          list.map(round));
+        if (focus) focusIn(el, focus);
+      });
+    }
+    load();
+    return el;
+  }
+  // the admin: open a round, read the numbers and the comments (never who wrote them), close it
+  function feedbackDesk() {
+    const el = h('section', { class: 'a-card a-adm a-tool-w a-fbd', 'aria-labelledby': 'fbd-h', 'data-feedback-desk': '', hidden: true });
+    function load(focus) {
+      YB.rpc('yb_feedback_board', {}).then(r => {
+        if (!r.ok || !Array.isArray(r.data)) return;
+        const rounds = r.data, open = rounds.filter(f => f.open).length, msg = h('p', { class: 'a-live-msg', role: 'alert', hidden: true });
+        const fail = t => { msg.textContent = t; msg.hidden = false; say(t); };
+        const tid = uid('f'), aid = uid('f');
+        const title = h('input', { id: tid, class: 'a-input', maxLength: 80, 'data-fk': 'fbd-title', placeholder: 'مثل: بعد مباريات المجموعات' });
+        const aud = h('select', { id: aid, class: 'a-select', 'data-fk': 'fbd-aud' }, Object.keys(FB_AUD).map(k => h('option', { value: k, text: FB_AUD[k] })));
+        const pct = f => (Number(f.eligible) ? Math.round(Number(f.answers) * 100 / Number(f.eligible)) : 0);
+        el.hidden = false;
+        put(el, h('div', { class: 'a-bdgs-top' }, h('h3', { id: 'fbd-h' }, icon('message'), h('span', { text: 'جولات الرأي' })), chip(open ? `${open} مفتوحة` : 'لا جولة مفتوحة', open ? 'ok' : 'muted')),
+          h('p', { class: 'a-lead', text: 'بعد كل مرحلة اسأل المشاركين: نجوم من 1 إلى 5، وما أعجبهم، وما نحسّنه. يصل إشعار لمن تسألهم. ترى النتائج بلا أسماء، وتقارن الجولات ببعضها.' }),
+          h('form', { class: 'a-form a-fbd-f', 'aria-label': 'جولة رأي جديدة', onsubmit: e => {
+            e.preventDefault();
+            const t = title.value.replace(/\s+/g, ' ').trim();
+            if (t.length < 3) { fail('اكتب عنوان الجولة (3 أحرف على الأقل).'); title.focus(); return; }
+            const b = e.currentTarget.querySelector('button[type=submit]'); if (b) b.disabled = true;
+            YB.rpc('yb_feedback_open', { title: t, audience: aud.value }).then(x => {
+              if (b) b.disabled = false;
+              if (!x.ok) { if (!sessionLost(x)) fail(errMsg(x, FB_ERR)); return; }
+              say(`فُتحت الجولة، ووصل إشعار إلى ${FB_AUD[aud.value]}.`); load('fbd-title');
+            });
+          } }, fField('عنوان الجولة', title, tid), fField('لمن؟', aud, aid), submitBtn('افتح الجولة وأبلغهم', 'megaphone')), msg,
+          rounds.length ? h('ul', { class: 'a-tool-l a-fbd-l' }, rounds.map(f => h('li', { 'data-fbd-round': f.id, class: f.open ? 'ok' : '' },
+            h('div', { class: 'a-mf-h' }, h('b', { text: f.title }), chip(FB_AUD[f.audience] || f.audience, 'muted'), chip(f.open ? 'مفتوحة' : 'مغلقة', f.open ? 'ok' : 'muted'),
+              f.avg != null ? chip(`${f.avg} من 5`, Number(f.avg) >= 4 ? 'ok' : Number(f.avg) >= 3 ? 'warn' : 'bad') : null),
+            meter('أجابوا', Number(f.answers), Number(f.eligible), 'fbd-ans-' + f.id),
+            Number(f.answers) ? h('ul', { class: 'a-fbd-sp', 'aria-label': 'توزيع النجوم' }, (f.spread || []).map((n, i) => h('li', {},
+              h('span', { text: '★'.repeat(i + 1) }), h('i', { style: `--w:${Number(f.answers) ? Math.round(Number(n) * 100 / Number(f.answers)) : 0}%`, 'aria-hidden': 'true' }), h('b', { text: String(n) })))) : null,
+            (f.good || []).length ? h('details', { class: 'a-plg-past' }, h('summary', { 'data-fk': 'fbd-good-' + f.id, text: `ما أعجبهم (${f.good.length})` }), h('ol', {}, f.good.map(t => h('li', {}, h('span', { text: t }))))) : null,
+            (f.better || []).length ? h('details', { class: 'a-plg-past' }, h('summary', { 'data-fk': 'fbd-better-' + f.id, text: `ما نحسّنه (${f.better.length})` }), h('ol', {}, f.better.map(t => h('li', {}, h('span', { text: t }))))) : null,
+            h('small', { class: 'a-hint', text: `فُتحت ${arDate(String(f.opened_at).slice(0, 10))}${f.closed_at ? ' · أُغلقت ' + arDate(String(f.closed_at).slice(0, 10)) : ''} · نسبة الاستجابة ${pct(f)}%` }),
+            h('div', { class: 'a-actions' }, btn(f.open ? 'أغلق الجولة' : 'أعد فتحها', f.open ? 'lock' : 'repeat', 'btn-ghost', e => {
+              const b = e.currentTarget; b.disabled = true;
+              YB.rpc('yb_feedback_close', { id: f.id, close: !!f.open }).then(x => {
+                b.disabled = false;
+                if (!x.ok) { if (!sessionLost(x)) fail(errMsg(x, FB_ERR)); return; }
+                say(f.open ? 'أُغلقت الجولة. تبقى الإجابات محفوظة.' : 'أُعيد فتح الجولة.'); load('fbd-close-' + f.id);
+              });
+            }, { 'data-fk': 'fbd-close-' + f.id }))))) : h('p', { class: 'a-empty', text: 'لا جولات بعد. افتح أول جولة بعد انتهاء مرحلة.' }));
         if (focus) focusIn(el, focus);
       });
     }
@@ -4064,6 +4158,7 @@
     if (n.kind === 'admin_task') return `مهمة جديدة من الإدارة لقادة الفرق: ${d.title || ''}`;
     if (n.kind === 'incident_new') return 'سُجّلت واقعة جديدة في سجل الإصابات والطوارئ. افتح «أدوات الإدارة».';
     if (n.kind === 'survey_open') return 'فتحت الإدارة استبيان أولياء الأمور: ثلاثة أسئلة قصيرة عن أثر المسابقة على ابنك. تجده في حسابك.';
+    if (n.kind === 'feedback_open') return `رأيك يهمّنا: «${d.title || 'جولة رأي جديدة'}». سؤال سريع في «نظرة عامة»، ولا يظهر اسمك بجانب رأيك.`;
     if (n.kind === 'privacy_request') return `طلب جديد عن البيانات الشخصية (${({ delete: 'حذف', correct: 'تصحيح', other: 'آخر' })[d.kind] || ''}). افتح «أدوات الإدارة» ← «الخصوصية»؛ المهلة 30 يومًا.`;
     if (n.kind === 'honours_announced') return 'أعلنت إدارة المسابقة التكريمات النهائية. افتح حسابك لترى تكريمات فريقك وشهاداتك.';
     if (n.kind === 'honour') return `تكريم جديد في ${team}: ${honTitle(d.kind, d.axis)}. تجد الشهادة في «شهاداتي».`;
@@ -5068,7 +5163,7 @@
       { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [(O.hero = heroCard({ name: S.me && S.me.full_name, sub: 'مسؤول المسابقة: ' + (O.comps.map(k => COMPS[k] || k).join('، ') || 'لم تُسند مسابقة بعد'), actions: [
         O.comps.includes('registration') ? ['طلبات التسجيل', 'users', () => goSec('review'), 'review'] : null, games.length ? ['النتائج', 'flag', () => goSec('results'), 'results'] : null,
         O.comps.includes('projects') ? ['المشاريع', 'image', () => goSec('projects'), 'projects'] : null, ['غرفة القادة', 'bell', () => goSec('room'), 'room']] })),
-        O.comps.includes('football') ? (O.today = todayCard()) : null, O.tiles,
+        O.comps.includes('football') ? (O.today = todayCard()) : null, feedbackCard(), O.tiles,
         (O.fbd = O.comps.includes('football') ? footballDeskCard() : null), (O.chd = O.comps.includes('chess') ? chessDeskCard((O.roles || []).reduce((m, r) => { if ((r.roles || []).includes('chess')) m[r.team_id] = r.full_name; return m; }, {})) : null),
         (O.hfd = O.comps.some(k => k === 'hifz' || k === 'fahm') ? hifzDeskCard({ teams: O.pub, canSchedule: () => goSec('dates'), roles: (O.roles || []).reduce((m, r) => { const x = m[r.team_id] || (m[r.team_id] = {}); if ((r.roles || []).includes('reciter')) x.reciter = r.full_name; if ((r.roles || []).includes('reserve')) x.reserve = r.full_name; return m; }, {}) }) : null),
         O.comps.includes('football') ? matchStaffDesk() : null, O.comps.includes('football') ? incidentsDesk() : null, activityCard(), comps, (O.pulse = pulseCard()), announceFeed(), adSlotCard()] },
@@ -6347,7 +6442,7 @@
     L.sum = leadSummaryCard(() => { const mn = L.members.filter(m => isMinor(m.age)); return { team: L.team.team_name, status: STATUS[L.team.status] || L.team.status, members: L.members.length, minors: mn.length,
       got: mn.filter(m => m.consent_status === 'received').length, accepted: L.init.accepted || 0, tasks: L.lw.done(), follow: L.mf.counts || null }; });
     dashLayout([
-      { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [L.hero, (L.boxes.mday = matchDayCard(t.team_id, t.team_name, 'leader')), (L.boxes.next = nextCard(leaderNext())), adSlotCard(), linkRequestsCard('llr', false), leaderTiles(t), myHonoursCard(), L.boxes.top, L.boxes.check, L.staff, L.run, L.opp, matchStaffCard(t.team_id), L.chs, L.hft, awardsCard(t.team_id), L.badges, L.cal, scoresCard(), L.pulse, announceFeed()] },
+      { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [L.hero, (L.boxes.mday = matchDayCard(t.team_id, t.team_name, 'leader')), (L.boxes.next = nextCard(leaderNext())), adSlotCard(), feedbackCard(), linkRequestsCard('llr', false), leaderTiles(t), myHonoursCard(), L.boxes.top, L.boxes.check, L.staff, L.run, L.opp, matchStaffCard(t.team_id), L.chs, L.hft, awardsCard(t.team_id), L.badges, L.cal, scoresCard(), L.pulse, announceFeed()] },
       feedGroup(),
       albumsGroup({ canCreate: true, teamId: t.team_id }),
       { key: 'matches', label: 'المباريات والمواعيد', icon: 'trophy', one: true, nodes: [L.dates, L.sched.node, L.boxes.marks, placesCard(), appealCard(t.team_id)] },
@@ -6742,7 +6837,7 @@
       row.status === 'approved' ? teamSubsView(row.team_id, row.team_name) : null,
       box.node];
     dashLayout([
-      { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [mHero, mday, nextCard(memberNext(row, ro.ok ? me : null)), adSlotCard(), ...(() => { const sc = startCard(); return [sc, myWeekCard(() => !sc.hidden)]; })(), memberTiles(row), mv[2], mStaff, mRun, mOpp, matchStaffCard(row.team_id), mChs, mHft, awardsCard(row.team_id), mBadges, mCal, mv[1], mPulse, mv[0], mv[4]] },
+      { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [mHero, mday, nextCard(memberNext(row, ro.ok ? me : null)), adSlotCard(), feedbackCard(), ...(() => { const sc = startCard(); return [sc, myWeekCard(() => !sc.hidden)]; })(), memberTiles(row), mv[2], mStaff, mRun, mOpp, matchStaffCard(row.team_id), mChs, mHft, awardsCard(row.team_id), mBadges, mCal, mv[1], mPulse, mv[0], mv[4]] },
       { key: 'journey', label: 'رحلتي', icon: 'route', nodes: [themeCard(), journeyCard(), pledgeCard(), deedCard(), surahCard(), myMilestonesCard(), myHonoursCard(), attendMineCard(), teamBoardCard(row.team_id), raceCard(row.team_id), mPoints, honorsCard(), certCard(false), toolsCard(false)] },
       feedGroup(),
       albumsGroup({}),
@@ -6774,7 +6869,7 @@
     const pExtra = k0 ? [staffCard(k0.team_id), runCard(k0.team_id, k0.team_name), oppCard(k0.team_id, k0.team_name), chessCard(k0.team_id, k0.team_name), hifzTeamCard(k0.team_id), badgesCard({ teamId: k0.team_id, teamName: k0.team_name, status: k0.team_status }),
       calCard({ teamId: k0.team_id, teamName: k0.team_name, teamStatus: k0.team_status })] : [];
     const pPulse = pulseCard(), pPoints = pointsCard();
-    const home = [pHero, linkWaitCard(), mday, nextCard(parentNext(kids)), adSlotCard(), parentTiles(kids), kids.length ? themeCard() : null, kids.length ? surveyCard() : null, kids.length ? childJourneyCard() : null, kids.length ? parentWeekCard() : null, kids.length ? myHonoursCard() : null, kids.length ? attendMineCard() : null, kids.length ? matchStaffCard(kids[0].team_id) : null, kids.length ? awardsCard(kids[0].team_id) : null, kids.length ? raceCard(kids[0].team_id) : null, ...pExtra, scoresCard(), pPulse, announceFeed()];
+    const home = [pHero, linkWaitCard(), mday, nextCard(parentNext(kids)), adSlotCard(), parentTiles(kids), feedbackCard(), kids.length ? themeCard() : null, kids.length ? surveyCard() : null, kids.length ? childJourneyCard() : null, kids.length ? parentWeekCard() : null, kids.length ? myHonoursCard() : null, kids.length ? attendMineCard() : null, kids.length ? matchStaffCard(kids[0].team_id) : null, kids.length ? awardsCard(kids[0].team_id) : null, kids.length ? raceCard(kids[0].team_id) : null, ...pExtra, scoresCard(), pPulse, announceFeed()];
     const nodes = home, games = [];
     const boxes = [];
     if (!kids.length) nodes.push(h('p', { class: 'a-empty a-card', text: 'لم تربط أي ابن أو ابنة بعد. اكتب رمز الفريق واسم الطفل أدناه.' }));
@@ -7596,6 +7691,8 @@
   // places (0027): read once, used by the date forms and next to every place name
   const PL = { list: null, p: null };
   const PLACE_KIND = { pitch: 'ملعب', mosque: 'مسجد', hall: 'قاعة', school: 'مدرسة', other: 'مكان' };
+  // what happens at a place (0032), shown on the public «مساجد المنطقة» page
+  const PLACE_TAG = { register: 'نقطة تسجيل واستفسار', leaders: 'لقاء القادة الأسبوعي', halaqa: 'حلقة تحفيظ', board: 'لوحة إعلانات المسابقة', partner: 'شريك في المسابقة' };
   const MAP_URL = /^https:\/\/(www\.google\.com\/maps|maps\.google\.com|goo\.gl|maps\.app\.goo\.gl|maps\.apple\.com|(www\.|ul\.)?waze\.com|(www\.)?openstreetmap\.org|osm\.org)[/?#]/i;
   const safeMap = u => (typeof u === 'string' && SAFE_URL.test(u) && MAP_URL.test(u) ? u : null);
   function placesLoad(force) {
@@ -7628,24 +7725,31 @@
     const el = h('section', { class: 'a-card a-places-d', 'aria-labelledby': 'pld-h', 'data-places-desk': '' });
     const D = { editing: null };
     const head = () => [h('h3', { id: 'pld-h' }, icon('pin'), h('span', { text: 'أماكن المسابقة' })),
-      h('p', { class: 'a-lead', text: 'أضف الملاعب والمساجد والقاعات مرة واحدة مع رابط الخريطة، ثم اختر المكان عند إضافة موعد. يظهر للجميع زر «افتح في الخرائط».' })];
+      h('p', { class: 'a-lead', text: 'أضف الملاعب والمساجد والقاعات مرة واحدة مع رابط الخريطة، ثم اختر المكان عند إضافة موعد. يظهر للجميع زر «افتح في الخرائط». المساجد تظهر أيضًا للزوار في صفحة «مساجد المنطقة» مرتبة حسب الحي.' })];
     function form(p) {
       const nm = field({ label: 'اسم المكان', name: 'pl-name', required: true, max: 60, value: p ? p.name : '' });
       const ad = field({ label: 'العنوان (اختياري)', name: 'pl-address', max: 160, value: p && p.address ? p.address : '' });
       const mu = field({ label: 'رابط الخريطة (اختياري)', name: 'pl-map', type: 'url', dir: 'ltr', max: 300, value: p && p.map_url ? p.map_url : '',
         hint: 'من خرائط Google («مشاركة» ثم «نسخ الرابط») أو Apple أو Waze أو OpenStreetMap.' });
       const nt = field({ label: 'ملاحظة (اختيارية)', name: 'pl-note', max: 200, value: p && p.note ? p.note : '', hint: 'مثل: المدخل من الباب الشرقي، مواقف السيارات خلف المسجد.' });
+      const ar = field({ label: 'الحي (اختياري)', name: 'pl-area', max: 60, value: p && p.area ? p.area : '', hint: 'تُرتَّب المساجد في صفحة «مساجد المنطقة» حسب الحي.' });
       const kid = uid('plk');
       const kd = h('select', { id: kid, class: 'a-select', 'data-fk': 'pl-kind' }, Object.keys(PLACE_KIND).map(k => h('option', { value: k, selected: p ? p.kind === k : k === 'pitch', text: PLACE_KIND[k] })));
-      [nm, ad, mu, nt].forEach((x, i) => x.input.setAttribute('data-fk', ['pl-name', 'pl-address', 'pl-map', 'pl-note'][i]));
+      [nm, ad, mu, nt, ar].forEach((x, i) => x.input.setAttribute('data-fk', ['pl-name', 'pl-address', 'pl-map', 'pl-note', 'pl-area'][i]));
+      const had = (p && Array.isArray(p.tags)) ? p.tags : [];
+      const tags = h('fieldset', { class: 'a-checks a-pl-tags' }, h('legend', { class: 'a-l', text: 'ماذا يوجد هنا؟ (اختياري)' }),
+        Object.keys(PLACE_TAG).map(k => { const id = uid('plt'); return h('label', { class: 'a-check', for: id }, h('input', { type: 'checkbox', id, value: k, checked: had.includes(k), 'data-fk': 'pl-tag-' + k }), h('span', { text: PLACE_TAG[k] })); }));
       const f = h('form', { class: 'a-form a-plform', 'aria-label': p ? 'تعديل المكان' : 'إضافة مكان' }, nm,
-        h('label', { class: 'a-f', for: kid }, h('span', { class: 'a-l', text: 'النوع' }), kd), ad, mu, nt,
+        h('label', { class: 'a-f', for: kid }, h('span', { class: 'a-l', text: 'النوع' }), kd), ar, ad, mu, nt, tags,
         h('div', { class: 'a-actions' }, submitBtn(p ? 'احفظ المكان' : 'أضف المكان', 'check'), h('button', { type: 'button', class: 'a-link', text: 'إلغاء', onclick: () => { D.editing = null; paint(); } })));
       bind(f, async () => {
         const name = nm.input.value.replace(/\s+/g, ' ').trim(), map = mu.input.value.trim();
         if (name.length < 2) return showErr(f, 'اكتب اسم المكان (حرفان على الأقل).', nm.input);
         if (map && !safeMap(map)) return showErr(f, 'رابط الخريطة غير مقبول: الصق رابط https من خرائط Google أو Apple أو Waze أو OpenStreetMap.', mu.input);
-        const r = await YB.rpc('yb_place_save', { p: { id: p ? p.id : null, name, address: ad.input.value.trim(), map_url: map, kind: kd.value, note: nt.input.value.trim() } });
+        const area = ar.input.value.replace(/\s+/g, ' ').trim();
+        if (area.length === 1) return showErr(f, 'اكتب اسم الحي (حرفان على الأقل) أو اتركه فارغًا.', ar.input);
+        const picked = [...tags.querySelectorAll('input:checked')].map(i => i.value);
+        const r = await YB.rpc('yb_place_save', { p: { id: p ? p.id : null, name, address: ad.input.value.trim(), map_url: map, kind: kd.value, note: nt.input.value.trim(), area, tags: picked } });
         if (!r.ok || !r.data || !r.data.ok) {
           if (r && sessionLost(r)) return;
           const e = (r.data && r.data.error) || r.error;
@@ -7665,8 +7769,9 @@
       put(el, ...head(),
         D.editing === 'new' ? form(null) : h('div', { class: 'a-actions' }, btn('أضف مكانًا', 'pin', 'btn-primary', () => { D.editing = 'new'; paint(); const i = el.querySelector('[data-fk="pl-name"]'); if (i) i.focus(); }, { 'data-fk': 'pl-add' })),
         list.length ? h('ul', { class: 'a-pl-l' }, list.map(p => h('li', { class: 'a-pl' + (p.active === false ? ' is-off' : ''), 'data-place': p.id },
-          h('div', { class: 'a-pl-h' }, h('b', { text: p.name }), chip(PLACE_KIND[p.kind] || 'مكان', 'muted'), p.active === false ? chip('مخفي', 'bad') : null),
-          p.address ? h('p', { class: 'a-ev-m', text: p.address }) : null, mapLink(p.name),
+          h('div', { class: 'a-pl-h' }, h('b', { text: p.name }), chip(PLACE_KIND[p.kind] || 'مكان', 'muted'), p.area ? chip(p.area, 'muted') : null, p.active === false ? chip('مخفي', 'bad') : null),
+          p.address ? h('p', { class: 'a-ev-m', text: p.address }) : null,
+          (p.tags || []).length ? h('p', { class: 'a-hint', text: p.tags.map(k => PLACE_TAG[k]).filter(Boolean).join(' · ') }) : null, mapLink(p.name),
           D.editing === p.id ? form(p) : h('div', { class: 'a-actions' },
             btn('تعديل', 'user', 'btn-ghost', () => { D.editing = p.id; paint(); const i = el.querySelector('[data-fk="pl-name"]'); if (i) i.focus(); }, { 'data-fk': 'ple-' + p.id }),
             btn(p.active === false ? 'أظهره' : 'أخفِه من القائمة', p.active === false ? 'eye' : 'x', 'btn-ghost', async () => {

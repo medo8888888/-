@@ -73,3 +73,27 @@
 @media print{.ybad-side{display:none!important}}
 .ybad-side-c{padding-top:46px!important}
 .ybad-side-c .ybad-img{max-height:180px;object-fit:cover}
+/* mosques.html (0032): filters, neighbourhood groups, the tags on each mosque */
+.mq-tools{display:flex;flex-wrap:wrap;align-items:end;gap:12px 18px;margin:8px 0 6px}
+.mq-tools[hidden],.mq-empty[hidden],.mq-f[hidden]{display:none}
+.mq-fs{display:flex;flex-wrap:wrap;gap:8px}
+.mq-f{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:.92rem;cursor:pointer}
+.mq-f .i{width:18px;height:18px;color:var(--brand)}
+.mq-f[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+.mq-f[aria-pressed="true"] .i{color:#fff}
+.mq-f:focus-visible,.mq-sel:focus-visible{outline:3px solid color-mix(in srgb,var(--brand) 45%,transparent);outline-offset:2px}
+.mq-area{display:grid;gap:4px;font-size:.88rem;color:var(--ink-2)}
+.mq-sel{min-height:44px;min-width:180px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit}
+.mq-count{margin:6px 0 0;color:var(--ink-2);font-size:.9rem;min-height:1.4em}
+.mq-g+.mq-g{margin-top:22px}
+.mq-gh{margin:16px 0 0;font-size:1.1rem;padding-bottom:6px;border-bottom:2px solid color-mix(in srgb,var(--brand) 25%,transparent)}
+.mq-c{display:flex;flex-direction:column}
+.mq-c .ybt-map{margin-top:auto;align-self:flex-start}
+.mq-tags{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.mq-tag{padding:2px 10px;border-radius:999px;font-size:.8rem;background:color-mix(in srgb,var(--brand) 10%,transparent);color:var(--ink)}
+.mq-empty{margin-top:12px;padding:18px;border-radius:14px;border:1px dashed var(--line);background:var(--surface);color:var(--ink-2);line-height:1.9}
+.mq-empty p{margin:0}
+.mq-none{color:var(--ink-2)}
+.mq-legend{list-style:none;margin:12px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.mq-legend li{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+.mq-legend .i{flex:none;width:22px;height:22px;color:var(--brand)}

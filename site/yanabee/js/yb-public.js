@@ -2,6 +2,7 @@
 //   [data-yb-teams]   «صفحات الفرق المشاركة»: the approved teams with their own pages (tournament page)
 //   [data-yb-places]  «أماكن المسابقة»: the places with a map link (tournament page)
 //   [data-yb-library] «المكتبة»: the books and links the admin made public (home page)
+//   [data-yb-mosques] «مساجد المنطقة»: the active mosques by neighbourhood, with filters (mosques.html, migration 0032)
 //   [data-yb-ads]     a paid ad spot (home and tournament pages, migration 0028); data-yb-ads="side" is the side spot
 //                     (migration 0030): a column in the margin on very wide screens, a small card in the page otherwise
 // Classic script, after js/yb-api.js. A strip stays hidden when the site is not connected, when the read fails,
@@ -45,6 +46,60 @@
       return li;
     }));
     box.hidden = false;
+  }
+  // «مساجد المنطقة» (mosques.html, migration 0032): the active mosques, grouped by neighbourhood, with a filter by what
+  // happens there and by neighbourhood. Until the admin adds one, the page keeps its notice and the contact number.
+  const TAG = { register: 'نقطة تسجيل واستفسار', leaders: 'لقاء القادة الأسبوعي', halaqa: 'حلقة تحفيظ', board: 'لوحة إعلانات المسابقة', partner: 'شريك في المسابقة' };
+  async function mosques(box) {
+    const rows = (await call('yb_places_list') || []).filter(p => p.active !== false && p.kind === 'mosque');
+    if (!rows.length) return;
+    const OTHER = 'أحياء أخرى';
+    const areaOf = p => (typeof p.area === 'string' && p.area.trim()) || OTHER;
+    const areas = [...new Set(rows.map(areaOf))].sort((a, b) => (a === OTHER) - (b === OTHER) || a.localeCompare(b, 'ar'));
+    const tools = document.querySelector('[data-mq-tools]'), sel = document.querySelector('[data-mq-area]');
+    const count = document.querySelector('[data-mq-count]'), empty = document.querySelector('[data-mq-empty]');
+    const st = { tag: '', area: '' };
+    const card = p => {
+      const li = el('li', 'ybt-i mq-c');
+      li.dataset.mosque = p.id;
+      li.append(el('h4', 'ybt-n', p.name));
+      if (p.address) li.append(el('p', 'ybt-ad', p.address));
+      const tags = (Array.isArray(p.tags) ? p.tags : []).filter(t => TAG[t]);
+      if (tags.length) { const ul = el('ul', 'mq-tags'); tags.forEach(t => { const x = el('li', 'mq-tag', TAG[t]); x.dataset.tag = t; ul.append(x); }); li.append(ul); }
+      if (p.note) li.append(el('p', 'ybt-k', p.note));
+      if (p.map_url && SAFE.test(p.map_url) && MAP.test(p.map_url)) li.append(link(p.map_url, 'افتح في الخرائط', 'ybt-a ybt-map'));
+      return li;
+    };
+    function paint() {
+      const shown = rows.filter(p => (!st.tag || (p.tags || []).includes(st.tag)) && (!st.area || areaOf(p) === st.area));
+      const groups = areas.filter(a => shown.some(p => areaOf(p) === a)).map(a => {
+        const g = el('section', 'mq-g');
+        g.append(el('h3', 'mq-gh', a));
+        const ul = el('ul', 'ybt-g');
+        shown.filter(p => areaOf(p) === a).sort((x, y) => x.name.localeCompare(y.name, 'ar')).forEach(p => ul.append(card(p)));
+        g.append(ul);
+        return g;
+      });
+      box.replaceChildren(...groups);
+      if (!shown.length) box.append(el('p', 'mq-none', 'لا مسجد بهذا الاختيار. جرّب «الكل» أو حيًّا آخر.'));
+      if (count) count.textContent = `${shown.length} ${shown.length === 1 ? 'مسجد' : shown.length === 2 ? 'مسجدان' : shown.length <= 10 ? 'مساجد' : 'مسجدًا'}${st.area ? ' في ' + st.area : ''}`;
+    }
+    if (sel) {
+      areas.forEach(a => { const o = el('option', '', a); o.value = a; sel.append(o); });
+      sel.addEventListener('change', () => { st.area = sel.value; paint(); });
+    }
+    document.querySelectorAll('[data-mq-tag]').forEach(b => {
+      const k = b.dataset.mqTag;
+      if (k && !rows.some(p => (p.tags || []).includes(k))) { b.hidden = true; return; }
+      b.addEventListener('click', () => {
+        st.tag = k;
+        document.querySelectorAll('[data-mq-tag]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+        paint();
+      });
+    });
+    if (tools) tools.hidden = false;
+    if (empty) empty.hidden = true;
+    paint();
   }
   async function library(box) {
     const rows = await call('yb_library_list');
@@ -127,6 +182,8 @@
     if (t) teams(t);
     if (p) places(p);
     if (l) library(l);
+    const mq = document.querySelector('[data-yb-mosques]');
+    if (mq) mosques(mq);
     document.querySelectorAll('[data-yb-ads]').forEach(ads);
   }
   if (document.readyState === 'complete') run(); else addEventListener('load', run);

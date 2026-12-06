@@ -612,6 +612,49 @@ class Fake {
     if (name === 'yb_places_list') return ok(this.places.filter(p => p.active || c.role === 'admin').map(p => ({ ...p })));
     if (name === 'yb_library_list') return ok(this.lib.filter(x => x.audience === 'all' || c.uid).map(x => ({ ...x })));
   }
+  // migration 0032: feedback rounds. Off unless a test sets c32 (then the cards appear); answers never carry a name to the admin.
+  c32rpc(name, body, c) {
+    if (!this.c32) return err(404, 'PGRST202', 'Could not find the function public.' + name);
+    if (!this.fbRounds) { this.fbRounds = []; this.fbAnswers = new Map(); }
+    const ok = d => ({ status: 200, body: d }), no = e => ok({ ok: false, error: e }), raise = () => err(403, '42501', 'permission_denied');
+    const me = c.uid, role = c.role, admin = role === 'admin';
+    const forRole = (aud, r) => !!r && r !== 'admin' && (aud === r || (aud === 'all' && ['leader', 'member', 'parent', 'officer'].includes(r)));
+    const rj = f => ({ id: f.id, title: f.title, audience: f.audience, opened_at: f.opened_at, closed_at: f.closed_at, open: !f.closed_at });
+    const ans = f => [...this.fbAnswers.entries()].filter(([k]) => k.startsWith(f.id + '|')).map(([, v]) => v);
+    if (name === 'yb_feedback_mine') return ok(this.fbRounds.filter(f => !f.closed_at && forRole(f.audience, role)).slice().reverse().map(f => ({ ...rj(f), answer: this.fbAnswers.get(f.id + '|' + me) || null })));
+    if (name === 'yb_feedback_save') {
+      const f = this.fbRounds.find(x => x.id === body.round_id);
+      if (!f || !forRole(f.audience, role)) return no('not_found');
+      if (f.closed_at) return no('round_closed');
+      if (!Number.isInteger(body.rating) || body.rating < 1 || body.rating > 5) return no('invalid_data');
+      const cl = s => (String(s || '').replace(/\s+/g, ' ').trim() || null);
+      this.fbAnswers.set(f.id + '|' + me, { rating: body.rating, good: cl(body.good), better: cl(body.better), at: new Date().toISOString() });
+      return ok({ ok: true });
+    }
+    if (!admin) return raise();
+    if (name === 'yb_feedback_open') {
+      const t = String(body.title || '').replace(/\s+/g, ' ').trim(), aud = body.audience || 'all';
+      if (t.length < 3 || t.length > 80 || !['all', 'parent', 'leader', 'member'].includes(aud)) return no('invalid_data');
+      if (this.fbRounds.filter(f => !f.closed_at).length >= 3) return no('too_many_open');
+      const f = { id: this.uid(), title: t, audience: aud, opened_at: new Date().toISOString(), closed_at: null };
+      this.fbRounds.push(f);
+      this.notify(this.profiles.filter(p => forRole(aud, p.role) && p.id !== me).map(p => p.id), 'feedback_open', { round_id: f.id, title: t });
+      return ok({ ok: true, round: rj(f) });
+    }
+    if (name === 'yb_feedback_close') {
+      const f = this.fbRounds.find(x => x.id === body.id);
+      if (!f) return no('not_found');
+      if (!body.close && this.fbRounds.filter(x => !x.closed_at).length >= 3) return no('too_many_open');
+      f.closed_at = body.close ? (f.closed_at || new Date().toISOString()) : null;
+      return ok({ ok: true, round: rj(f) });
+    }
+    if (name === 'yb_feedback_board') return ok(this.fbRounds.slice().reverse().map(f => { const a = ans(f);
+      return { ...rj(f), eligible: this.profiles.filter(p => forRole(f.audience, p.role)).length, answers: a.length,
+        avg: a.length ? Math.round(a.reduce((n, x) => n + x.rating, 0) / a.length * 10) / 10 : null,
+        spread: [1, 2, 3, 4, 5].map(s => a.filter(x => x.rating === s).length),
+        good: a.map(x => x.good).filter(Boolean).sort(), better: a.map(x => x.better).filter(Boolean).sort() }; }));
+    return err(404, 'PGRST202', 'Could not find the function public.' + name);
+  }
   c27rpc(name, body, c) {
     if (!this.c27) return err(404, 'PGRST202', 'Could not find the function public.' + name);
     this.c27init();
@@ -639,7 +682,11 @@ class Fake {
       if (this.places.some(x => x.name.toLowerCase() === nm.toLowerCase() && x.id !== p.id)) return no('duplicate');
       let x = this.places.find(y => y.id === p.id);
       if (!x) { x = { id: this.uid(), active: true }; this.places.push(x); }
-      Object.assign(x, { name: nm, address: p.address || null, map_url: p.map_url || null, kind: p.kind || 'other', note: p.note || null });
+      const TAGS = ['register', 'leaders', 'halaqa', 'board', 'partner'], area = String(p.area || '').replace(/\s+/g, ' ').trim();
+      if (p.tags != null && (!Array.isArray(p.tags) || p.tags.some(t => !TAGS.includes(t)))) return no('invalid_data');
+      if (area && (area.length < 2 || area.length > 60)) return no('invalid_data');
+      Object.assign(x, { name: nm, address: p.address || null, map_url: p.map_url || null, kind: p.kind || 'other', note: p.note || null,
+        area: area || null, tags: [...new Set(p.tags || [])].sort() });
       return ok({ ok: true, place: { ...x } });
     }
     if (name === 'yb_library_save' || name === 'yb_library_remove') {
@@ -756,6 +803,7 @@ class Fake {
     if (!me) return err(401, '42501', `permission denied for function ${name}`);
     const raise = (key, code = 'P0001') => err(code === '42501' ? 403 : 400, code, key);
     if (/^yb_(team_links_set|place_save|place_hide|album_\w+|albums_list|library_save|library_remove)$/.test(name)) return this.c27rpc(name, body || {}, c);
+    if (/^yb_feedback_(mine|save|open|close|board)$/.test(name)) return this.c32rpc(name, body || {}, c);
     const admin = c.role === 'admin';
     const SIG = { publish_state: ['state', 'prev'], yb_seek_adults: [], yb_seek_adult_confirm: ['target', 'ok'], yb_seek_me: [], yb_seek_save: ['p'], yb_seek_stop: [], yb_seek_guardian: ['code'], yb_guardian_seekers: [], yb_seek_guardian_revoke: ['seeker'], yb_seek_pool: [],
       yb_invite_send: ['seeker'], yb_invite_cancel: ['id'], yb_invite_answer: ['id', 'accept'], yb_set_transfers: ['allow'], yb_seek_stats: [],
@@ -2458,6 +2506,7 @@ section('the side ad spot and video ads (0030): noticed, never in the way');
   await settle(A); await signInOk(A, 'boss0@t.test');
   await A.locator('#at-ads').click();
   await A.locator('[data-ads-desk]').waitFor({ timeout: 8000 });
+  await A.locator('[data-fk="adp-d-side"]').waitFor({ timeout: 8000 }).catch(() => {});
   check('the admin has a price for «المكان الجانبي»', (await A.locator('[data-fk="adp-d-side"]').count()) === 1 && (await A.locator('[data-fk="adp-d-side"]').inputValue()) === '15');
   check('admin console clean (prices)', A.errs.length === 0, A.errs.join('|'));
 
@@ -3022,7 +3071,7 @@ let memberEmail = 'sara@t.test', parentEmail = 'parent@t.test';
   check('member sees own consent status (received: set by the admin)', /استُلمت موافقة ولي الأمر/.test(mt));
   check('no admin / leader controls on the member screen', !(await M.locator('input[role=switch], form.a-add, button[data-fk=submit], .a-tabs-4').count()));
   const reqs = world.log.filter(l => l.who === world.profileByEmail(memberEmail).id).map(l => l.path.replace('/rest/v1/', ''));
-  check('member screen reads only my_team, my_roster, tournament_state and the own profile (never teams, team_members, profiles list)', reqs.every(r => /^(rpc\/(my_team|join_team|yb_attend_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_journey_me|yb_team_board|yb_my_pledges|yb_week_race|yb_mark_read|yb_my_scores|yb_my_prefs|yb_feed|yb_seek_me|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live)|my_roster|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(reqs)].join());
+  check('member screen reads only my_team, my_roster, tournament_state and the own profile (never teams, team_members, profiles list)', reqs.every(r => /^(rpc\/(my_team|join_team|yb_attend_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_journey_me|yb_team_board|yb_my_pledges|yb_week_race|yb_mark_read|yb_my_scores|yb_my_prefs|yb_feed|yb_seek_me|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live|yb_feedback_mine)|my_roster|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(reqs)].join());
   const tour = await M.locator('.a-sched').innerText();
   check('schedule card shows the empty state before the tournament is published', /لم تُنشر بيانات البطولة بعد/.test(tour));
   // second account tries the same name
@@ -3077,7 +3126,7 @@ let memberEmail = 'sara@t.test', parentEmail = 'parent@t.test';
   const chips = await P.locator('.a-child .a-consent .a-chip').allInnerTexts();
   check('two children: one «استُلمت», one «لم تُستلم بعد»; ONE schedule card for the shared team', chips.some(c => /^استُلمت/.test(c)) && chips.some(c => /لم تُستلم/.test(c)) && (await P.locator('.a-sched').count()) === 1);
   const preqs = world.log.filter(l => l.who === world.profileByEmail(parentEmail).id).map(l => l.path.replace('/rest/v1/', ''));
-  check('parent screen reads only my_children, tournament_state and the own profile', preqs.every(r => /^(rpc\/(link_child|yb_link_requests_mine|yb_attend_mine|yb_survey_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_parent_week|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_child_journey|yb_week_race|yb_mark_read|yb_my_scores|yb_my_judging|yb_my_prefs|yb_feed|yb_guardian_seekers|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live|yb_ads_config|yb_ads_mine)|my_children|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(preqs)].join());
+  check('parent screen reads only my_children, tournament_state and the own profile', preqs.every(r => /^(rpc\/(link_child|yb_link_requests_mine|yb_attend_mine|yb_survey_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_parent_week|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_child_journey|yb_week_race|yb_mark_read|yb_my_scores|yb_my_judging|yb_my_prefs|yb_feed|yb_guardian_seekers|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live|yb_ads_config|yb_ads_mine|yb_feedback_mine)|my_children|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(preqs)].join());
   check('parent console clean', P.errs.length === 0, P.errs.join('|'));
   world.P = P;
 }
@@ -7109,6 +7158,26 @@ section('team links, places, albums and the library (0027)');
   await A.locator('form[aria-label="إضافة مكان"] button[type=submit]').click();
   await until(A, () => fake.places.length === 2);
   check('«أضف مكانًا» adds a place with its map link', fake.places.some(p => p.name === 'مسجد النور' && p.map_url === 'https://maps.apple.com/?q=alnoor'));
+  {   // 0032: the mosque's neighbourhood and what happens there
+    const mq = fake.places.find(p => p.name === 'مسجد النور');
+    await A.locator(`[data-fk="ple-${mq.id}"]`).click();
+    await A.locator('[data-fk="pl-kind"]').selectOption('mosque');
+    await A.locator('[data-fk="pl-area"]').fill('ح');
+    await A.locator('form[aria-label="تعديل المكان"] button[type=submit]').click();
+    check('a one-letter neighbourhood is refused on the page', /اسم الحي/.test(await txt(A.locator('[data-places-desk]'))) && !mq.area);
+    await A.locator('[data-fk="pl-area"]').fill('  حي   الزهور ');
+    await A.locator('[data-fk="pl-tag-register"]').check();
+    await A.locator('[data-fk="pl-tag-board"]').check();
+    await A.locator('form[aria-label="تعديل المكان"] button[type=submit]').click();
+    await until(A, () => mq.area === 'حي الزهور');
+    check('the admin saves the mosque\'s neighbourhood and what happens there', mq.kind === 'mosque' && mq.area === 'حي الزهور' && mq.tags.join() === 'board,register');
+    await A.locator(`[data-place="${mq.id}"]`).filter({ hasText: 'نقطة تسجيل واستفسار' }).waitFor({ timeout: 8000 });
+    const plT = await txt(A.locator(`[data-places-desk] [data-place="${mq.id}"]`));
+    check('the list shows the neighbourhood and the tags in words', /حي الزهور/.test(plT) && /لوحة إعلانات المسابقة/.test(plT), plT);
+    await A.locator(`[data-fk="ple-${mq.id}"]`).click();
+    check('editing again shows the saved boxes ticked', await A.locator('[data-fk="pl-tag-register"]').isChecked() && !(await A.locator('[data-fk="pl-tag-halaqa"]').isChecked()) && (await A.locator('[data-fk="pl-area"]').inputValue()) === 'حي الزهور');
+    await A.locator('form[aria-label="تعديل المكان"] .a-link').click();
+  }
   await A.locator('[data-fk="evadd-adm"]').click();
   const ef = A.locator('.a-evform');
   await ef.locator('input[name=title]').fill('الجولة الأولى');
@@ -7554,6 +7623,106 @@ section('the closing (0023): honours, certificates, the ceremony show, the paren
   check('…and the parent sees no week card and no certificates', (await OP.locator('[data-parent-week]:not([hidden])').count()) === 0 && (await OP.locator('[data-certs]:not([hidden])').count()) === 0 && OP.errs.length === 0, OP.errs.join('|'));
   await close(OP);
   void TO; void TN;
+}
+
+section('feedback rounds after each stage (0032)');
+{
+  const fake = new Fake();
+  fake.c32 = true; fake.t17 = true;
+  fake.addUser({ email: 'boss32@t.test', name: 'المشرف العام', role: 'member' }); fake.setAdmin('boss32@t.test');
+  const par = fake.addUser({ email: 'p32@t.test', name: 'ولي أمر الفجر', role: 'parent' });
+  fake.addUser({ email: 'l32@t.test', name: 'قائد الفجر', role: 'leader' });
+  const mem = fake.addUser({ email: 'm32@t.test', name: 'عضو الفجر', role: 'member' });
+  const T32 = fake.seedTeam({ leaderEmail: 'l32@t.test', name: 'الفجر', status: 'approved', members: [{ name: 'عضو الفجر', age: 12, consent: 'received' }, ...Array.from({ length: 4 }, (_, i) => ({ name: `عضو ${i + 1}`, age: 12, consent: 'received' }))] });
+  fake.members.filter(m => m.team_id === T32.id).forEach(m => { if (m.full_name === 'عضو الفجر') m.user_id = mem.id; });
+  fake.links.push({ parent_id: par.id, member_id: fake.members.find(m => m.full_name === 'عضو الفجر').id });
+  const txt = async l => (await l.innerText()).replace(/\s+/g, ' ');
+  const until = async (pg, f) => { for (let i = 0; i < 80 && !f(); i++) await pg.waitForTimeout(100); return f(); };
+
+  /* ---- the admin opens two rounds ---- */
+  const A = await open(fake, { label: 'c32-admin' });
+  await settle(A); await signInOk(A, 'boss32@t.test');
+  await A.locator('#at-tools').click();
+  await A.locator('[data-fk="tg-impact"]').click();
+  const D = A.locator('[data-feedback-desk]');
+  await D.locator('[data-fk="fbd-title"]').waitFor({ timeout: 8000 });
+  check('«جولات الرأي» sits in the admin\'s «الأثر» tools, empty at first', /لا جولات بعد/.test(await txt(D)));
+  await D.locator('[data-fk="fbd-title"]').fill('ب');
+  await D.locator('button[type=submit]').click();
+  check('a title under 3 letters is refused on the page', /3 أحرف/.test(await txt(D)) && fake.fbRounds.length === 0);
+  await D.locator('[data-fk="fbd-title"]').fill('بعد مباريات المجموعات');
+  await D.locator('button[type=submit]').click();
+  await until(A, () => fake.fbRounds.length === 1);
+  check('«افتح الجولة وأبلغهم» opens a round for everybody; parents, leaders and members are told', fake.fbRounds[0].audience === 'all'
+    && ['p32@t.test', 'l32@t.test', 'm32@t.test'].every(e => fake.notes.some(n => n.kind === 'feedback_open' && n.user_id === fake.profileByEmail(e).id)));
+  await D.locator('[data-fk="fbd-title"]').waitFor({ timeout: 8000 });
+  await D.locator('[data-fk="fbd-title"]').fill('رأي أولياء الأمور في اللقاءات');
+  await D.locator('[data-fk="fbd-aud"]').selectOption('parent');
+  await D.locator('button[type=submit]').click();
+  await until(A, () => fake.fbRounds.length === 2);
+  check('a round for parents only tells the parents', fake.notes.filter(n => n.kind === 'feedback_open' && n.data.round_id === fake.fbRounds[1].id).every(n => n.user_id === par.id));
+  check('the admin console clean (0032, opening)', A.errs.length === 0, A.errs.join('|'));
+  await close(A);
+
+  /* ---- the parent answers, on a phone ---- */
+  const P = await open(fake, { label: 'c32-parent', mobile: true });
+  await settle(P); await signInOk(P, 'p32@t.test');
+  const C = P.locator('[data-feedback]');
+  await C.locator('[data-fb-round]').first().waitFor({ timeout: 8000 });
+  check('the parent sees «رأيك يهمّنا» with both rounds, newest first', (await C.locator('[data-fb-round]').count()) === 2 && /رأي أولياء الأمور/.test(await txt(C.locator('[data-fb-round]').first())));
+  const R1 = fake.fbRounds[0].id, box = C.locator(`[data-fb-round="${R1}"]`);
+  await box.locator(`[data-fk="fb-send-${R1}"]`).click();
+  check('sending without stars asks for the stars first', /اختر عدد النجوم/.test(await txt(box)) && fake.fbAnswers.size === 0);
+  await box.locator(`label[for="${await box.locator(`[data-fk="fb-${R1}-4"]`).getAttribute('id')}"]`).click();
+  await box.locator(`[data-fk="fb-good-${R1}"]`).fill('التنظيم ممتاز');
+  await box.locator(`[data-fk="fb-better-${R1}"]`).fill('مواعيد أوضح');
+  await box.locator(`[data-fk="fb-send-${R1}"]`).click();
+  await until(P, () => fake.fbAnswers.size === 1);
+  const a1 = fake.fbAnswers.get(R1 + '|' + par.id);
+  check('«أرسل رأيي» saves 4 stars and both lines', a1 && a1.rating === 4 && a1.good === 'التنظيم ممتاز' && a1.better === 'مواعيد أوضح');
+  await C.locator(`[data-fb-round="${R1}"]`).filter({ hasText: 'وصل رأيك' }).waitFor({ timeout: 8000 });
+  check('the round now says «وصل رأيك» and offers «حدّث رأيي»', /حدّث رأيي/.test(await txt(C.locator(`[data-fb-round="${R1}"]`))) && await C.locator(`[data-fk="fb-${R1}-4"]`).isChecked());
+  check('the promise is on the card: no name next to the answer', /لا يظهر اسمك/.test(await txt(C)));
+  check('the parent console clean (0032)', P.errs.length === 0, P.errs.join('|'));
+  await close(P);
+
+  /* ---- the member sees only the round for everybody ---- */
+  const M = await open(fake, { label: 'c32-member', mobile: true });
+  await settle(M); await signInOk(M, 'm32@t.test');
+  await M.locator('[data-feedback] [data-fb-round]').first().waitFor({ timeout: 8000 });
+  check('the member sees only the round for everybody', (await M.locator('[data-feedback] [data-fb-round]').count()) === 1);
+  await M.locator(`label[for="${await M.locator(`[data-fk="fb-${R1}-2"]`).getAttribute('id')}"]`).click();
+  await M.locator(`[data-fk="fb-send-${R1}"]`).click();
+  await until(M, () => fake.fbAnswers.size === 2);
+  check('the member answers with stars only', fake.fbAnswers.get(R1 + '|' + mem.id)?.rating === 2);
+  await close(M);
+
+  /* ---- the admin reads the results without names, and closes the round ---- */
+  const A2 = await open(fake, { label: 'c32-admin-2' });
+  await settle(A2); await signInOk(A2, 'boss32@t.test');
+  await A2.locator('#at-tools').click();
+  await A2.locator('[data-fk="tg-impact"]').click();
+  const row = A2.locator(`[data-fbd-round="${R1}"]`);
+  await row.waitFor({ timeout: 8000 });
+  const rt = await txt(row);
+  check('the round shows 2 answers, the average 3 of 5 and the response rate', /3 من 5/.test(rt) && /نسبة الاستجابة 67%/.test(rt), rt.slice(0, 200));
+  check('the spread of the stars has one bar per star', (await row.locator('.a-fbd-sp li').count()) === 5);
+  await row.locator(`[data-fk="fbd-good-${R1}"]`).click();
+  check('the comments show, with no name beside them', /التنظيم ممتاز/.test(await txt(row)) && !/ولي أمر الفجر|عضو الفجر/.test(await txt(A2.locator('[data-feedback-desk]'))));
+  await row.locator(`[data-fk="fbd-close-${R1}"]`).click();
+  await until(A2, () => !!fake.fbRounds[0].closed_at);
+  check('«أغلق الجولة» closes it; the answers stay', !!fake.fbRounds[0].closed_at && fake.fbAnswers.size === 2);
+  check('the admin console clean (0032)', A2.errs.length === 0, A2.errs.join('|'));
+  await close(A2);
+
+  /* ---- a backend without 0032: nothing shows, nothing breaks ---- */
+  const old = new Fake();
+  old.addUser({ email: 'p32o@t.test', name: 'ولي', role: 'parent' });
+  const OP = await open(old, { label: 'c32-old-parent', mobile: true });
+  await settle(OP); await signInOk(OP, 'p32o@t.test');
+  await OP.waitForTimeout(400);
+  check('on a backend without 0032 the feedback card stays hidden (no error)', (await OP.locator('[data-feedback]:not([hidden])').count()) === 0 && OP.errs.length === 0, OP.errs.join('|'));
+  await close(OP);
 }
 
 section('network hosts and console');
