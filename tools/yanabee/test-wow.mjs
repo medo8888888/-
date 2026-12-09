@@ -95,7 +95,12 @@ async function open(target, opts = {}, init = null) {
   if (init) for (const f of [].concat(init)) await ctx.addInitScript(f);
   const p = await ctx.newPage();
   const errs = [];
-  p.on('pageerror', e => errs.push(e.message));
+  // When Chrome decides not to animate a page-to-page move (here: the test navigates in the middle of a transition), it
+  // rejects that transition's promise before the new page's scripts can attach a handler, and reports it as an
+  // uncaught error. No page code can catch it and visitors never see it, so exactly this browser message is ignored;
+  // every other page error still fails the test.
+  const browserVT = /^Transition was aborted because of invalid state\. ViewTransition opt-in disabled$/;
+  p.on('pageerror', e => { if (!browserVT.test(e.message)) errs.push('pageerror: ' + e.message); });
   p.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_FAILED|net::|favicon|404 \(Not Found\)/.test(m.text())) errs.push(m.text()); });
   await p.route('**/fonts.g*/**', r => r.abort());
   await p.goto(/^https?:/.test(target) ? target : url(target), { waitUntil: 'load' });

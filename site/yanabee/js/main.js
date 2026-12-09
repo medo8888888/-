@@ -41,7 +41,9 @@
       root.style.setProperty('--vt-y', (b ? b.top + b.height / 2 : 0) + 'px');
       root.classList.add('vt-theme');
       const t = document.startViewTransition(() => setTheme(next, true));
-      t.finished.finally(() => root.classList.remove('vt-theme'));
+      // the browser may cut a transition short (another one starts, the tab hides): that is not an error
+      t.ready.catch(() => {});
+      t.finished.catch(() => {}).finally(() => root.classList.remove('vt-theme'));
     } else setTheme(next, true);
   };
   $$('.theme-toggle').forEach(b => b.addEventListener('click', toggleTheme));
