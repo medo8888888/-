@@ -300,7 +300,8 @@ def build():
     body = (INTRO + hero() + comp_band() + news_strip() + ad_strip('home') + projects_strip() + library_strip() + how() + teams() + behind() + road() + quran() + try_it() + document() + side_ad()
             + cta(t(P.meta['title']), 'اسأل المساعد عن أي تفصيل، أو ابحث في الفرق والمحاور والمؤشرات.',
                   f'<button type="button" class="btn btn-primary" data-open-chat>{ic("sparkles")}<span>اسأل مساعد ينابيع</span></button>'
-                  f'<button type="button" class="btn btn-ghost" data-open-search>{ic("search")}<span>ابحث في الموقع</span></button>'))
+                  f'<button type="button" class="btn btn-ghost" data-open-search>{ic("search")}<span>ابحث في الموقع</span></button>'
+                  f'<a class="btn btn-ghost" href="faq.html">{ic("message")}<span>الأسئلة الشائعة</span></a>'))
     desc = 'منصة وطنية تجمع الأطفال والشباب في فرق صغيرة تتنافس في تحديات ميدانية تخدم المجتمع، في سبعة مجالات وتحت مظلة وطنية واحدة.'
     page('index.html', 'مشروع «ينابيع»', body, desc,
          css=('css/home.css', 'css/landing.css', 'css/gallery.css', 'css/intro.css', 'css/news.css'),

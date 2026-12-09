@@ -152,7 +152,7 @@ def hero():
     how = C['c-ad']['c-ad-how']
     steps = ''.join(f'<li><span class="hs-n">{i + 1}</span><span>{t(it.text)}</span></li>' for i, it in enumerate(how.items[:2]))
     visual = f'<div class="ch-visual rv">{STATUS}<ol class="hsteps">{steps}<li><span class="hs-n">3</span><span>أرسل الطلب واحفظ رقمه، ثم سلّم موافقات أولياء الأمور والرسوم لمسؤول التسجيل.</span></li></ol></div>'
-    chips = [('#c-form', 'الاستمارة'), ('#track', 'تابع طلبك'), ('#c-consent', 'موافقة ولي الأمر'), ('competition.html#c-league', 'لائحة الدوري'),
+    chips = [('#c-form', 'الاستمارة'), ('#track', 'تابع طلبك'), ('#c-consent', 'موافقة ولي الأمر'), ('faq.html', 'أسئلة شائعة'), ('competition.html#c-league', 'لائحة الدوري'),
              ('competition.html#c-axes', 'المحاور والتقييم')]
     return page_hero(PAGE, 'المسابقة الأولى · سورة الصف', 'سجّل فريقك',
                      'فريق من 5 إلى 7 أعضاء شاملًا القائد، ورسوم 10 $ للفريق الواحد. املأ الاستمارة هنا، ثم اطبعها مع موافقات أولياء الأمور.',

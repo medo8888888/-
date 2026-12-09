@@ -176,7 +176,8 @@ def guide():
 
 def build():
     buttons = (btn('register.html', 'سجّل فريقك', 'file-text') + btn('quran.html', 'مبادرة «حفظ، فهم، تطبيق»', 'book-open', 'btn-ghost')
-               + btn('leaders.html', 'المرحلة الثانية: إعداد القادة', 'user-check', 'btn-ghost'))
+               + btn('leaders.html', 'المرحلة الثانية: إعداد القادة', 'user-check', 'btn-ghost')
+               + btn('faq.html', 'الأسئلة الشائعة', 'message', 'btn-ghost'))
     body = (hero() + about() + plan() + terms() + axes() + prizes() + band() + league() + partner() + ad() + guide()
             + cta(t(C.meta['title']), t(C['c-about'].paras[1]), buttons))
     desc = C['c-plan'].paras[0] + ' ' + C['c-plan']['c-target'].paras[0]
