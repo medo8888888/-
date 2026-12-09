@@ -62,7 +62,7 @@ class Fake {
 }
 
 /* ---------------------------------------------------------------- harness */
-const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM === undefined ? '/opt/pw-browsers/chromium' : (process.env.PW_CHROMIUM || undefined) });
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 const DRAFT = {
   f: { team: 'فريق الفجر', leader: 'خالد سعيد', phone: '0530 517 5431', email: '', area: 'حي السلام', rec1: 'سالم أحمد', rec2: 'يوسف علي', chess: 'عمر حسن', idea: 'حملة نظافة', coord: 'زيد محمود', pledge0: true, pledge1: true, pledge2: true, pledge3: true },

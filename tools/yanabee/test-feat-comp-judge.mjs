@@ -14,7 +14,7 @@ const PAGE = 'file://' + path.join(ROOT, 'site/yanabee/competition.html');
 let pass = 0; const fails = [];
 const check = (n, ok, d = '') => { if (ok) { pass++; console.log('  ok  ' + n); } else { fails.push(n + (d ? ' — ' + d : '')); console.log('  FAIL ' + n + (d ? ' — ' + d : '')); } };
 
-const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM === undefined ? '/opt/pw-browsers/chromium' : (process.env.PW_CHROMIUM || undefined) });
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 const allErrs = [], netReqs = [];
 async function open(opts = {}, { blockStorage = false, keepCtx = null, js = true } = {}) {

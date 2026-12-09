@@ -27,7 +27,7 @@ const NOW = new Date(2026, 10, 18, 10, 0, 0);      // Wednesday 18 November 2026
 const TODAY = '2026-11-18';
 const KEY_SW = 'yanabee-student-week-v1', KEY_HC = 'yanabee-halaqa-council-v1';
 
-const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM === undefined ? '/opt/pw-browsers/chromium' : (process.env.PW_CHROMIUM || undefined) });
 async function open(opts = {}) {
   const { viewport = { width: 1280, height: 900 }, block = false, js = true, storageInit = null, ...rest } = opts;
   const ctx = opts.ctx || await browser.newContext({ viewport, reducedMotion: 'reduce', javaScriptEnabled: js, acceptDownloads: true, ...rest });

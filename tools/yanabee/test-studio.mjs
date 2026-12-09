@@ -10,7 +10,7 @@ const { chromium } = createRequire(import.meta.url)(path.join(process.env.NODE_P
 const url = 'file://' + path.join(ROOT, 'site/yanabee/lab.html');
 let pass = 0; const fails = [];
 const check = (n, ok, d = '') => { if (ok) { pass++; console.log('  ok  ' + n); } else { fails.push(n + (d ? ' — ' + d : '')); console.log('  FAIL ' + n + (d ? ' — ' + d : '')); } };
-const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM === undefined ? '/opt/pw-browsers/chromium' : (process.env.PW_CHROMIUM || undefined), args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 
 async function open(opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'no-preference', permissions: ['microphone'], ...opts });

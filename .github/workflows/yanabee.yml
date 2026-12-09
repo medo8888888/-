@@ -19,6 +19,7 @@ permissions:
 
 env:
   PLAYWRIGHT_VERSION: 1.63.0
+  PW_CHROMIUM: ''          # empty: the tests use the Chromium that "playwright install" put on the runner
 
 jobs:
   backend:

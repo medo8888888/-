@@ -40,7 +40,7 @@ const url = 'file://' + path.join(ROOT, 'site/yanabee', page);
 // Real web fonts through the sandbox proxy (its CA is not in Chromium's store); --nofonts blocks them.
 const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
 const useFonts = !args.includes('--nofonts');
-const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', ...(proxy && useFonts ? { proxy: { server: proxy } } : {}) });
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM === undefined ? '/opt/pw-browsers/chromium' : (process.env.PW_CHROMIUM || undefined), ...(proxy && useFonts ? { proxy: { server: proxy } } : {}) });
 for (const theme of themes) {
   for (const w of widths) {
     const ctx = await browser.newContext({

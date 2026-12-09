@@ -23,7 +23,7 @@ const DATA = JSON.parse(HTML.match(/<script type="application\/json" id="team-bu
 const COMP = fs.readFileSync(path.join(ROOT, 'content/yanabee/competition.txt'), 'utf8');
 const inDoc = s => COMP.includes(s);
 
-const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM === undefined ? '/opt/pw-browsers/chromium' : (process.env.PW_CHROMIUM || undefined) });
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 const NOV9 = new Date(2026, 10, 9, 10, 0, 0);
 let netBad = [];

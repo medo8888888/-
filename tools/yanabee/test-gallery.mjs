@@ -16,7 +16,7 @@ let pass = 0; const fails = [];
 const check = (n, ok, d = '') => { if (ok) { pass++; console.log('  ok  ' + n); } else { fails.push(n + (d ? ' — ' + d : '')); console.log('  FAIL ' + n + (d ? ' — ' + d : '')); } };
 const near = (a, b, tol) => Math.abs(a - b) <= tol;
 
-const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM === undefined ? '/opt/pw-browsers/chromium' : (process.env.PW_CHROMIUM || undefined) });
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 async function open(opts = {}, hash = '') {
   const { viewport = { width: 1440, height: 900 }, ...rest } = opts;
@@ -711,7 +711,7 @@ for (const theme of ['dark', 'light']) {
 
 console.log('scroll lock keeps the layout still (browser with classic, always-visible scrollbars)');
 {
-  const classic = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', ignoreDefaultArgs: ['--hide-scrollbars'] });
+  const classic = await chromium.launch({ executablePath: process.env.PW_CHROMIUM === undefined ? '/opt/pw-browsers/chromium' : (process.env.PW_CHROMIUM || undefined), ignoreDefaultArgs: ['--hide-scrollbars'] });
   const ctx = await classic.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
   const p = await ctx.newPage();
   await p.route('**/fonts.g*/**', r => r.abort());

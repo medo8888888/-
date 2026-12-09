@@ -43,7 +43,7 @@ function chessDone(s) {
 const finalDone = s => { const q = Y.football(s).final; q.rounds.forEach(r => r.matches.forEach(m => { s = res(s, m.a, m.b, q.teams.indexOf(m.a) < q.teams.indexOf(m.b) ? 1 : 0, q.teams.indexOf(m.a) < q.teams.indexOf(m.b) ? 0 : 1); })); return s; };
 const FULL = chessDone(finalDone(groupsDone(base())));
 
-const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM === undefined ? '/opt/pw-browsers/chromium' : (process.env.PW_CHROMIUM || undefined) });
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 
 /* ------------------------------------------------------------------ fake Supabase (in memory) */

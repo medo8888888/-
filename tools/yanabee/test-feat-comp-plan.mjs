@@ -24,7 +24,7 @@ const TL = n => line(new RegExp('^- ' + n + ':')).slice(2); // a c-timeline item
 const body = s => s.slice(s.indexOf(':') + 1).trim();
 const ROW = name => line(new RegExp('^\\| ' + name + ' \\|')).split('|').map(c => c.trim()).filter(Boolean);
 
-const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM === undefined ? '/opt/pw-browsers/chromium' : (process.env.PW_CHROMIUM || undefined) });
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 const ALLOWED = u => /^(file|data|blob|about):/.test(u) || /fonts\.(googleapis|gstatic)\.com/.test(u);
 

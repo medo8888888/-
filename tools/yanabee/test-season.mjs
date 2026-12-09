@@ -16,7 +16,7 @@ const url = f => 'file://' + path.join(SITE, f);
 let pass = 0, total = 0; const fails = [];
 const check = (n, ok, d = '') => { total++; if (ok) { pass++; console.log('  ok  ' + n); } else { fails.push(n); console.log('  FAIL ' + n + (d ? ' — ' + d : '')); } };
 
-const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM === undefined ? '/opt/pw-browsers/chromium' : (process.env.PW_CHROMIUM || undefined) });
 async function open(opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', acceptDownloads: true, ...opts });
   const p = await ctx.newPage();

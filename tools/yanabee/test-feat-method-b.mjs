@@ -37,7 +37,7 @@ check('source: 7 signature lines = competition c-terms maximum', COMP.includes('
 check('source: meeting row', MEET[0] === '10 دقائق' && MEET[1] === 'المهمة السلوكية' && MEET[2] === 'تحديد مهمة منزلية وتوزيع بطاقة المتابعة');
 
 const KEY = 'yanabee-pledge-cards-v1';
-const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM === undefined ? '/opt/pw-browsers/chromium' : (process.env.PW_CHROMIUM || undefined) });
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 const opened = [];
 async function open(opts = {}, init = null) {
