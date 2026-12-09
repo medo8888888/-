@@ -137,6 +137,8 @@ console.log('full season, best choices');
   const s1 = await pickQ(p, D, 2);
   check('feedback shows the verbatim «الوثيقة تقول» quote', norm(await p.$eval('#ss-fb .ss-doc p', e => e.textContent)) === norm(strip(s1.docs[0].h)));
   check('feedback offers a link to the document place', (await p.$eval('#ss-fb .ss-doc a', e => e.getAttribute('href'))) === s1.docs[0].u);
+  // the game clears the live region and writes the message 30 ms later (so a repeated message is announced again)
+  await p.waitForFunction(l0 => { const t = document.querySelector('#ss-live').textContent; return t.length > 8 && t !== l0; }, live0, { timeout: 3000 }).catch(() => {});
   check('effects are announced in the aria-live region', (await p.$eval('#ss-live', e => e.textContent)).length > 8 && (await p.$eval('#ss-live', e => e.textContent)) !== live0);
   check('choices locked after choosing + best marked', await p.evaluate(() => [...document.querySelectorAll('.ss-choice')].every(b => b.disabled) && !!document.querySelector('.ss-choice.picked.q2')));
   const mid = await st(p);
