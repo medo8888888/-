@@ -308,7 +308,7 @@
     return r && r.leaked ? 'كلمة المرور هذه ظهرت في تسريبات بيانات منشورة على الإنترنت، فقد يجرّبها من يحاول اختراق الحسابات. اختر كلمة أخرى لم تستعملها في مواقع أخرى.' : '';
   }
   // the date of privacy.html (content/yanabee/privacy.txt @updated): a new date asks every account to read it again
-  const NOTICE_V = '2026-11-17';
+  const NOTICE_V = '2026-12-09';
   // signs the person out after `minutes` without using the page; a warning two minutes before
   function idleGuard(minutes, why) {
     if (S.idle) S.idle.stop();
@@ -2077,7 +2077,7 @@
     }
     // three groups instead of one long page: what the admin does every week, around the matches, and with the leaders
     const groups = [['week', 'هذا الأسبوع', [th, aw, weekReportCard()]], ['matches', 'المباريات', [qualifiedDesk(), appealsDesk(false), matchStaffDesk(), incidentsDesk()]], ['leaders', 'القادة', [tk, leadReviewDesk(), leadMeetDesk(), teamLinksDesk()]], ['impact', 'الأثر', [impactReportCard(), feedbackDesk(), attendBoardCard(), surveyDesk()]], ['privacy', 'الخصوصية', [linkRequestsCard('alr', true), adultsDesk(), privacyDesk(false), photoConsentDesk()]],
-      ['closing', 'الختام', [honoursDesk(), ceremonyCard(), certCard(true), teamReportCard(null, A.teams.filter(t => t.status === 'approved' && !t.waitlist).map(t => ({ id: t.id, name: t.name })))]]];
+      ['closing', 'الختام', [honoursDesk(), ceremonyCard(), certCard(true), teamReportCard(null, A.teams.filter(t => t.status === 'approved' && !t.waitlist).map(t => ({ id: t.id, name: t.name }))), seasonDesk()]]];
     const boxes = groups.map(g => h('div', { class: 'a-home', 'data-tools-group': g[0], hidden: g[0] !== (A.toolsGroup || 'week') }, g[2]));
     const tabs = groups.map(g => h('button', { type: 'button', class: 'a-deed-c', 'aria-pressed': String(g[0] === (A.toolsGroup || 'week')), 'data-fk': 'tg-' + g[0], onclick: () => {
       A.toolsGroup = g[0];
@@ -2750,6 +2750,133 @@
       });
     }
     load();
+    return el;
+  }
+  // seasons (0033): the seven programmes of the platform; the admin closes a season, clears its files, starts the next
+  const PROG = { quran: 'القرآن الكريم وبناء القيم', scouts: 'الكشافة والخدمة العامة', sports: 'الفرق الرياضية', science: 'العلوم والتكنولوجيا',
+    green: 'الصحة والبيئة', media: 'الوعي والإعلام', care: 'التكافل والمساعدات' };
+  const SEASON_ERR = { confirm_mismatch: 'الرمز الذي كتبته لا يطابق رمز الموسم.', no_season: 'لا يوجد موسم جارٍ.', season_open: 'أرشف الموسم الجاري أولًا.',
+    duplicate: 'هذا الرمز مستعمل لموسم سابق. اختر رمزًا آخر.', export_first: 'نزّل نسخة Excel من «تصدير» أولًا، ثم علّم المربع.',
+    files_left: 'ما زالت هناك ملفات من الموسم السابق. احذفها أولًا (الخطوة 1).', invalid_data: 'تحقق من الرمز (حروف إنجليزية صغيرة وأرقام وشرطة) والعنوان والتاريخين.' };
+  const ROLE_SEASON = { leader: 'قائد فريق', member: 'عضو', parent: 'ولي أمر' };
+  // the admin, «الختام»: the season card
+  function seasonDesk() {
+    const el = h('section', { class: 'a-card a-adm a-tool-w a-season', 'aria-labelledby': 'sd-h', 'data-season-desk': '', hidden: true });
+    function load(focus) {
+      YB.rpc('yb_season_admin', {}).then(r => {
+        if (!r.ok || !r.data) return;
+        const d = r.data, cur = d.current, msg = h('p', { class: 'a-live-msg', role: 'alert', hidden: true });
+        const fail = (x, at) => { if (x && sessionLost(x)) return; msg.textContent = errMsg(x, SEASON_ERR); msg.hidden = false; say(msg.textContent); if (at) at.focus(); };
+        const dates = s => [s.starts_on ? arDate(s.starts_on) : null, s.ends_on ? arDate(s.ends_on) : null].filter(Boolean).join(' – ');
+        const head = h('div', { class: 'a-bdgs-top' }, h('h3', { id: 'sd-h' }, icon('calendar'), h('span', { text: 'المواسم' })),
+          chip(cur ? 'موسم جارٍ' : 'بين موسمين', cur ? 'ok' : 'warn'));
+        el.hidden = false;
+        if (cur) {
+          const cid = uid('f'), code = h('input', { id: cid, class: 'a-input', dir: 'ltr', autocomplete: 'off', 'data-fk': 'sd-confirm', placeholder: cur.code });
+          // the season's details
+          const tid = uid('f'), pid = uid('f'), s1id = uid('f'), s2id = uid('f');
+          const title = h('input', { id: tid, class: 'a-input', maxLength: 100, value: cur.title, 'data-fk': 'sd-title' });
+          const prog = h('select', { id: pid, class: 'a-select', 'data-fk': 'sd-prog' }, Object.keys(PROG).map(k => h('option', { value: k, selected: cur.programme === k, text: PROG[k] })));
+          const s1 = h('input', { id: s1id, type: 'date', class: 'a-input', value: cur.starts_on || '', 'data-fk': 'sd-s1' });
+          const s2 = h('input', { id: s2id, type: 'date', class: 'a-input', value: cur.ends_on || '', 'data-fk': 'sd-s2' });
+          put(el, head,
+            h('p', { class: 'a-lead', text: `«${cur.title}» · ${PROG[cur.programme] || ''}${dates(cur) ? ' · ' + dates(cur) : ''}. رمز الموسم: ${cur.code}` }),
+            h('ul', { class: 'a-tool-l', 'data-sd-numbers': '' },
+              h('li', {}, h('span', { text: 'الفرق المعتمدة' }), h('b', { text: String(d.approved) })),
+              h('li', {}, h('span', { text: 'المشاركون' }), h('b', { text: String(d.participants) })),
+              h('li', {}, h('span', { text: 'حسابات سيُحفظ لها سجلّ الموسم' }), h('b', { text: String(d.accounts) })),
+              h('li', {}, h('span', { text: 'ملفات الموسم (صور المشاريع والأخبار والشعارات والألبومات)' }), h('b', { text: String(d.files) }))),
+            h('details', { class: 'a-plg-past' }, h('summary', { 'data-fk': 'sd-edit-open', text: 'تعديل بيانات الموسم' }),
+              h('form', { class: 'a-form', 'aria-label': 'تعديل بيانات الموسم', onsubmit: e => {
+                e.preventDefault();
+                YB.rpc('yb_season_edit', { p: { title: title.value, programme: prog.value, starts_on: s1.value || null, ends_on: s2.value || null } }).then(x => {
+                  if (!x.ok) return fail(x, title);
+                  say('حُفظت بيانات الموسم.'); load('sd-edit-open');
+                });
+              } }, fField('عنوان الموسم', title, tid), fField('المجال', prog, pid), fField('يبدأ', s1, s1id), fField('ينتهي', s2, s2id), submitBtn('احفظ', 'check'))),
+            h('details', { class: 'a-plg-past a-sd-close' }, h('summary', { 'data-fk': 'sd-close-open', text: 'أرشفة الموسم في نهايته' }),
+              h('p', { class: 'a-lead', text: 'بعد الحفل وإعلان النتائج: يُحفظ أرشيف عام للموسم (أسماء الفرق والترتيب والتكريمات لكل فريق والأرقام الإجمالية، بلا أسماء الأطفال)، ويُحفظ لكل حساب شارك سطر في «مواسمي». بيانات الموسم تبقى كما هي حتى تبدأ الموسم القادم.' }),
+              d.published ? null : h('p', { class: 'a-hint', 'data-sd-unpublished': '', text: 'لم تُنشر النتائج النهائية بعد: لن يُحفظ ترتيب الفرق في الأرشيف. انشرها من «التحكيم» أولًا إن أردت حفظه.' }),
+              fField(`للتأكيد اكتب رمز الموسم: ${cur.code}`, code, cid), msg,
+              h('div', { class: 'a-actions' }, btn('أرشف الموسم', 'lock', 'btn-primary', e => {
+                if (code.value.trim() !== cur.code) return fail({ error: 'confirm_mismatch' }, code);
+                const b = e.currentTarget; b.disabled = true;
+                YB.rpc('yb_season_close', { confirm: code.value.trim() }).then(x => {
+                  b.disabled = false;
+                  if (!x.ok) return fail(x, code);
+                  say(`أُرشف الموسم، وحُفظ سجلّ ${x.data && x.data.history != null ? x.data.history : ''} حساب.`); load('sd-files');
+                });
+              }, { 'data-fk': 'sd-close' }))));
+        } else {
+          // between seasons: step 1 the files, step 2 the next season
+          const last = d.last, files = Number(d.files) || 0, prog = uid('f');
+          const fd = { code: uid('f'), title: uid('f'), s1: uid('f'), s2: uid('f'), conf: uid('f'), exp: uid('f') };
+          const code = h('input', { id: fd.code, class: 'a-input', dir: 'ltr', autocomplete: 'off', maxLength: 31, placeholder: 'q2027-jumua', 'data-fk': 'sd-new-code' });
+          const title = h('input', { id: fd.title, class: 'a-input', maxLength: 100, placeholder: 'المسابقة الثانية: سورة …', 'data-fk': 'sd-new-title' });
+          const pr = h('select', { id: prog, class: 'a-select', 'data-fk': 'sd-new-prog' }, Object.keys(PROG).map(k => h('option', { value: k, text: PROG[k] })));
+          const s1 = h('input', { id: fd.s1, type: 'date', class: 'a-input', 'data-fk': 'sd-new-s1' }), s2 = h('input', { id: fd.s2, type: 'date', class: 'a-input', 'data-fk': 'sd-new-s2' });
+          const conf = h('input', { id: fd.conf, class: 'a-input', dir: 'ltr', autocomplete: 'off', 'data-fk': 'sd-new-confirm' });
+          const exp = h('input', { type: 'checkbox', id: fd.exp, 'data-fk': 'sd-new-exported' });
+          put(el, head,
+            last ? h('p', { class: 'a-lead', text: `آخر موسم: «${last.title}»، أُرشف ${arDate(String(last.closed_at).slice(0, 10))}. تبقى بياناته ظاهرة حتى تبدأ الموسم القادم.` }) : null,
+            h('h4', { text: '1. احذف ملفات الموسم' }),
+            h('p', { class: 'a-hint', 'data-sd-files': String(files), text: files ? `${files} ملفًا: صور المشاريع والأخبار وشعارات الفرق والألبومات. صور الحسابات الشخصية والمكتبة والإعلانات لا تُحذف.` : 'لا ملفات من الموسم السابق.' }),
+            files ? h('div', { class: 'a-actions' }, btn('احذف ملفات الموسم', 'trash', 'btn-ghost', e => {
+              const b = e.currentTarget; b.disabled = true;
+              YB.rpc('yb_season_files', {}).then(async x => {
+                if (!x.ok || !Array.isArray(x.data)) { b.disabled = false; return fail(x); }
+                const by = {};
+                x.data.forEach(f => { (by[f.bucket] = by[f.bucket] || []).push(f.path); });
+                for (const bk of Object.keys(by)) {
+                  for (let i = 0; i < by[bk].length; i += 100) {
+                    const y = await YB.removeFiles(bk, by[bk].slice(i, i + 100));
+                    if (!y || !y.ok) { b.disabled = false; return fail(y); }
+                  }
+                }
+                say('حُذفت ملفات الموسم.'); load('sd-new-code');
+              });
+            }, { 'data-fk': 'sd-purge' })) : null,
+            h('h4', { text: '2. ابدأ الموسم القادم' }),
+            h('p', { class: 'a-hint', text: 'يُمسح من الموسم السابق: الفرق وأعضاؤها والنتائج والمواعيد والحفظ والأخبار وغرفة القادة والتحكيم. تبقى: الحسابات والإعدادات والأماكن والمكتبة والإعلانات وجولات الرأي وسجلّ «مواسمي» والأرشيف.' }),
+            h('form', { class: 'a-form a-sd-new', 'aria-label': 'موسم جديد', onsubmit: e => {
+              e.preventDefault();
+              const c = code.value.trim().toLowerCase();
+              if (!/^[a-z0-9][a-z0-9-]{2,30}$/.test(c)) return fail({ error: 'invalid_data' }, code);
+              if (conf.value.trim().toLowerCase() !== c) return fail({ error: 'confirm_mismatch' }, conf);
+              if (!exp.checked) return fail({ error: 'export_first' }, exp);
+              const b = e.currentTarget.querySelector('button[type=submit]'); if (b) b.disabled = true;
+              YB.rpc('yb_season_start', { p: { code: c, title: title.value, programme: pr.value, starts_on: s1.value || null, ends_on: s2.value || null, confirm: conf.value.trim().toLowerCase(), exported: true } }).then(x => {
+                if (b) b.disabled = false;
+                if (!x.ok) return fail(x, code);
+                say('بدأ الموسم الجديد. تُحدَّث الصفحة.');
+                setTimeout(() => location.reload(), 900);
+              });
+            } }, fField('رمز الموسم (بالإنجليزية، مثل q2027-jumua)', code, fd.code), fField('عنوان الموسم', title, fd.title), fField('المجال', pr, prog),
+              fField('يبدأ', s1, fd.s1), fField('ينتهي', s2, fd.s2), fField('للتأكيد اكتب رمز الموسم الجديد مرة أخرى', conf, fd.conf),
+              h('label', { class: 'a-check', for: fd.exp }, exp, h('span', { text: 'نزّلت نسخة Excel من «تصدير» لبيانات الموسم السابق' })), msg,
+              submitBtn('ابدأ الموسم الجديد', 'flag')));
+        }
+        if (focus) focusIn(el, focus);
+      });
+    }
+    load();
+    return el;
+  }
+  // everybody: «مواسمي», one line per season the account took part in (hidden until there is one)
+  function mySeasonsCard() {
+    const el = h('section', { class: 'a-card a-myseasons', 'aria-labelledby': 'ms-h', 'data-my-seasons': '', hidden: true });
+    YB.rpc('yb_my_seasons', {}).then(r => {
+      const list = r && r.ok && Array.isArray(r.data) ? r.data : [];
+      if (!list.length) return;
+      put(el, h('h3', { id: 'ms-h' }, icon('award'), h('span', { text: 'مواسمي' })),
+        h('ul', { class: 'a-tool-l a-ms-l' }, list.map(s => h('li', { 'data-my-season': s.code },
+          h('div', { class: 'a-mf-h' }, h('b', { text: s.season }), chip(ROLE_SEASON[s.role] || s.role, 'muted'), s.rank ? chip(`المركز ${s.rank}`, s.rank <= 3 ? 'ok' : 'muted') : null),
+          s.team_name ? h('p', { class: 'a-ev-m', text: s.team_name }) : null,
+          s.role === 'parent' && (s.children || []).length ? h('p', { class: 'a-hint', text: s.children.map(c => `${c.first_name} (${c.team_name})`).join('، ') }) : null,
+          s.role === 'member' ? h('p', { class: 'a-hint', text: [`${s.ayahs} آية`, `${s.deed_days} يوم تطبيق`, `${s.pledges_kept} وعد وُفّي`, (s.honours || []).length ? `${s.honours.length} تكريم` : null].filter(Boolean).join(' · ') }) : null,
+          s.role === 'leader' && (s.honours || []).length ? h('p', { class: 'a-hint', text: 'نلت تكريم القائد المتميز.' }) : null))));
+      el.hidden = false;
+    });
     return el;
   }
   // «تقرير الأثر» (competition.txt: 25 - 30 January): the method's indicators against their targets, in lines to copy
@@ -4158,6 +4285,7 @@
     if (n.kind === 'admin_task') return `مهمة جديدة من الإدارة لقادة الفرق: ${d.title || ''}`;
     if (n.kind === 'incident_new') return 'سُجّلت واقعة جديدة في سجل الإصابات والطوارئ. افتح «أدوات الإدارة».';
     if (n.kind === 'survey_open') return 'فتحت الإدارة استبيان أولياء الأمور: ثلاثة أسئلة قصيرة عن أثر المسابقة على ابنك. تجده في حسابك.';
+    if (n.kind === 'season_closed') return `انتهى «${d.title || 'الموسم'}» وأُرشف. تجد ما حققته فيه في «مواسمي». جزاكم الله خيرًا.`;
     if (n.kind === 'feedback_open') return `رأيك يهمّنا: «${d.title || 'جولة رأي جديدة'}». سؤال سريع في «نظرة عامة»، ولا يظهر اسمك بجانب رأيك.`;
     if (n.kind === 'privacy_request') return `طلب جديد عن البيانات الشخصية (${({ delete: 'حذف', correct: 'تصحيح', other: 'آخر' })[d.kind] || ''}). افتح «أدوات الإدارة» ← «الخصوصية»؛ المهلة 30 يومًا.`;
     if (n.kind === 'honours_announced') return 'أعلنت إدارة المسابقة التكريمات النهائية. افتح حسابك لترى تكريمات فريقك وشهاداتك.';
@@ -6408,7 +6536,7 @@
       h('p', { class: 'a-lead', text: 'اكتب رقم الطلب ورقم هاتف القائد، فيصبح الفريق تحت حسابك: تدير الأعضاء وتصلك التنبيهات.' }), cform);
     const createCard = h('section', { class: 'a-card' }, h('h3', {}, icon('users'), h('span', { text: 'أنشئ فريقك' })),
       h('p', { class: 'a-lead', text: 'ليس لديك فريق بعد. اكتب اسم الفريق والحي، وبعدها تضيف الأعضاء وتحصل على رمز الانضمام.' }), form);
-    put(body, ...(qref ? [claimCard, createCard] : [createCard, claimCard]));
+    put(body, ...(qref ? [claimCard, createCard] : [createCard, claimCard]), mySeasonsCard());
   }
 
   function drawLeader(focus) {
@@ -6442,7 +6570,7 @@
     L.sum = leadSummaryCard(() => { const mn = L.members.filter(m => isMinor(m.age)); return { team: L.team.team_name, status: STATUS[L.team.status] || L.team.status, members: L.members.length, minors: mn.length,
       got: mn.filter(m => m.consent_status === 'received').length, accepted: L.init.accepted || 0, tasks: L.lw.done(), follow: L.mf.counts || null }; });
     dashLayout([
-      { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [L.hero, (L.boxes.mday = matchDayCard(t.team_id, t.team_name, 'leader')), (L.boxes.next = nextCard(leaderNext())), adSlotCard(), feedbackCard(), linkRequestsCard('llr', false), leaderTiles(t), myHonoursCard(), L.boxes.top, L.boxes.check, L.staff, L.run, L.opp, matchStaffCard(t.team_id), L.chs, L.hft, awardsCard(t.team_id), L.badges, L.cal, scoresCard(), L.pulse, announceFeed()] },
+      { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [L.hero, (L.boxes.mday = matchDayCard(t.team_id, t.team_name, 'leader')), (L.boxes.next = nextCard(leaderNext())), adSlotCard(), feedbackCard(), mySeasonsCard(), linkRequestsCard('llr', false), leaderTiles(t), myHonoursCard(), L.boxes.top, L.boxes.check, L.staff, L.run, L.opp, matchStaffCard(t.team_id), L.chs, L.hft, awardsCard(t.team_id), L.badges, L.cal, scoresCard(), L.pulse, announceFeed()] },
       feedGroup(),
       albumsGroup({ canCreate: true, teamId: t.team_id }),
       { key: 'matches', label: 'المباريات والمواعيد', icon: 'trophy', one: true, nodes: [L.dates, L.sched.node, L.boxes.marks, placesCard(), appealCard(t.team_id)] },
@@ -6810,7 +6938,7 @@
     const row = (Array.isArray(r.data) ? r.data : []).find(x => x.my_role === 'member');
     if (!row) {
       put(sh.body, h('section', { class: 'a-card' }, h('h3', {}, icon('users'), h('span', { text: 'انضم إلى فريقك' })),
-        h('p', { class: 'a-lead', text: 'اطلب من قائد فريقك رمز الفريق، ثم اكتبه هنا مع اسمك كما كتبه في قائمة الفريق.' }), joinForm('member')), seekCard('seek'));
+        h('p', { class: 'a-lead', text: 'اطلب من قائد فريقك رمز الفريق، ثم اكتبه هنا مع اسمك كما كتبه في قائمة الفريق.' }), joinForm('member')), seekCard('seek'), mySeasonsCard());
       return;
     }
     const ro = await read('my_roster', { select: 'member_id,team_id,full_name,is_leader,joined,is_me,consent_status', filter: { team_id: 'eq.' + row.team_id }, order: 'full_name.asc' });
@@ -6837,7 +6965,7 @@
       row.status === 'approved' ? teamSubsView(row.team_id, row.team_name) : null,
       box.node];
     dashLayout([
-      { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [mHero, mday, nextCard(memberNext(row, ro.ok ? me : null)), adSlotCard(), feedbackCard(), ...(() => { const sc = startCard(); return [sc, myWeekCard(() => !sc.hidden)]; })(), memberTiles(row), mv[2], mStaff, mRun, mOpp, matchStaffCard(row.team_id), mChs, mHft, awardsCard(row.team_id), mBadges, mCal, mv[1], mPulse, mv[0], mv[4]] },
+      { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [mHero, mday, nextCard(memberNext(row, ro.ok ? me : null)), adSlotCard(), feedbackCard(), mySeasonsCard(), ...(() => { const sc = startCard(); return [sc, myWeekCard(() => !sc.hidden)]; })(), memberTiles(row), mv[2], mStaff, mRun, mOpp, matchStaffCard(row.team_id), mChs, mHft, awardsCard(row.team_id), mBadges, mCal, mv[1], mPulse, mv[0], mv[4]] },
       { key: 'journey', label: 'رحلتي', icon: 'route', nodes: [themeCard(), journeyCard(), pledgeCard(), deedCard(), surahCard(), myMilestonesCard(), myHonoursCard(), attendMineCard(), teamBoardCard(row.team_id), raceCard(row.team_id), mPoints, honorsCard(), certCard(false), toolsCard(false)] },
       feedGroup(),
       albumsGroup({}),
@@ -6869,7 +6997,7 @@
     const pExtra = k0 ? [staffCard(k0.team_id), runCard(k0.team_id, k0.team_name), oppCard(k0.team_id, k0.team_name), chessCard(k0.team_id, k0.team_name), hifzTeamCard(k0.team_id), badgesCard({ teamId: k0.team_id, teamName: k0.team_name, status: k0.team_status }),
       calCard({ teamId: k0.team_id, teamName: k0.team_name, teamStatus: k0.team_status })] : [];
     const pPulse = pulseCard(), pPoints = pointsCard();
-    const home = [pHero, linkWaitCard(), mday, nextCard(parentNext(kids)), adSlotCard(), parentTiles(kids), feedbackCard(), kids.length ? themeCard() : null, kids.length ? surveyCard() : null, kids.length ? childJourneyCard() : null, kids.length ? parentWeekCard() : null, kids.length ? myHonoursCard() : null, kids.length ? attendMineCard() : null, kids.length ? matchStaffCard(kids[0].team_id) : null, kids.length ? awardsCard(kids[0].team_id) : null, kids.length ? raceCard(kids[0].team_id) : null, ...pExtra, scoresCard(), pPulse, announceFeed()];
+    const home = [pHero, linkWaitCard(), mday, nextCard(parentNext(kids)), adSlotCard(), parentTiles(kids), feedbackCard(), mySeasonsCard(), kids.length ? themeCard() : null, kids.length ? surveyCard() : null, kids.length ? childJourneyCard() : null, kids.length ? parentWeekCard() : null, kids.length ? myHonoursCard() : null, kids.length ? attendMineCard() : null, kids.length ? matchStaffCard(kids[0].team_id) : null, kids.length ? awardsCard(kids[0].team_id) : null, kids.length ? raceCard(kids[0].team_id) : null, ...pExtra, scoresCard(), pPulse, announceFeed()];
     const nodes = home, games = [];
     const boxes = [];
     if (!kids.length) nodes.push(h('p', { class: 'a-empty a-card', text: 'لم تربط أي ابن أو ابنة بعد. اكتب رمز الفريق واسم الطفل أدناه.' }));

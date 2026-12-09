@@ -538,6 +538,15 @@ def news_strip():
             f'<ul class="ybn-l" data-yb-news-list></ul></div></section>')
 
 
+def seasons_strip():
+    """«المواسم السابقة» (migration 0033): the archive of every closed season (teams, final standings, totals; no child's
+    name). js/yb-public.js fills it; hidden until a season has been archived."""
+    return (f'<section class="yb-news yb-pub" data-yb-seasons hidden aria-labelledby="ybs-h"><div class="wrap">'
+            f'<h2 class="ybn-h" id="ybs-h">{ic("award")}<span>المواسم السابقة</span></h2>'
+            f'<p class="ybp-lead">أرشيف كل موسم انتهى: الفرق المشاركة، والترتيب النهائي، وما أنجزه المشاركون معًا.</p>'
+            f'<div class="ybs-l" data-yb-seasons-list></div></div></section>')
+
+
 def teams_strip():
     """«الفرق المشاركة» and «أماكن المسابقة» (migration 0027): js/yb-public.js fills them; hidden until there is something."""
     return (f'<section class="yb-news yb-pub" data-yb-teams hidden aria-labelledby="ybt-h"><div class="wrap">'

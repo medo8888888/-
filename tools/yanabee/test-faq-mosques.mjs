@@ -24,7 +24,7 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ locale: 'ar', reducedMotion: 'reduce' });
 const errors = [];
 
-async function open(file, places) {
+async function open(file, places, rpcs = {}) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${file}: ${e.message}`));
   await page.route(/fonts\.g(oogleapis|static)\.com/, (r) => r.abort());
@@ -33,6 +33,8 @@ async function open(file, places) {
     await page.route(`${FAKE}/**`, (r) => {
       const p = new URL(r.request().url()).pathname;
       if (p === '/rest/v1/rpc/yb_places_list') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(places) });
+      const fn = p.replace('/rest/v1/rpc/', '');
+      if (rpcs[fn] !== undefined) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rpcs[fn]) });
       return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
     });
   }
@@ -121,6 +123,36 @@ console.log('\n== mosques.html');
   await m.setViewportSize({ width: 360, height: 800 });
   check('no sideways scroll on a phone', await m.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await m.close();
+}
+
+/* ------------------------------------------------- tournament.html: «المواسم السابقة» (0033) */
+console.log('\n== tournament.html: past seasons');
+{
+  const p = await open('tournament.html', [], { yb_seasons_public: { current: null, past: [] } });
+  await p.waitForTimeout(400);
+  check('no closed season yet: «المواسم السابقة» stays hidden', await p.locator('[data-yb-seasons]').isHidden());
+  await p.close();
+  const past = [
+    { code: '2027-jumua', title: 'المسابقة الثانية: سورة الجمعة', programme: 'quran', starts_on: '2027-10-01', ends_on: '2027-12-20', closed_at: '2027-12-25T10:00:00Z',
+      archive: { teams: [{ name: 'الأمل' }, { name: '<b>x</b>' }], standings: [], totals: { teams: 2, participants: 12 }, published: false } },
+    { code: '2026-saff', title: 'المسابقة الأولى: سورة الصف', programme: 'quran', starts_on: '2026-11-15', ends_on: '2027-01-31', closed_at: '2027-02-01T10:00:00Z',
+      archive: { teams: [{ name: 'النور' }, { name: 'الفجر' }], standings: [{ team: 'النور', rank: 1, total: 88 }, { team: 'الفجر', rank: 2, total: 71 }],
+        totals: { teams: 2, participants: 12, ayahs: 140, deed_days: 0, matches: 3 }, published: true } },
+  ];
+  const q = await open('tournament.html', [], { yb_seasons_public: { current: null, past } });
+  await q.locator('[data-yb-seasons]:not([hidden])').waitFor({ timeout: 8000 });
+  check('two closed seasons: two cards, newest first', (await q.locator('.ybs-c').count()) === 2 && (await q.locator('.ybs-c').first().getAttribute('data-season')) === '2027-jumua');
+  const first = q.locator('.ybs-c[data-season="2026-saff"]');
+  check('the champion is named from the published standings', /البطل: النور/.test((await first.innerText()).replace(/\s+/g, ' ')));
+  check('totals in words; a zero total is left out', /140/.test(await first.locator('.ybs-n').innerText()) && !/يوم تطبيق/.test(await first.locator('.ybs-n').innerText()));
+  await first.locator('.ybs-d summary').click();
+  check('«الترتيب النهائي» lists the teams with their points', (await first.locator('.ybs-o li').count()) === 2 && /88/.test(await first.locator('.ybs-o li').first().innerText()));
+  const second = q.locator('.ybs-c[data-season="2027-jumua"]');
+  check('unpublished standings: no champion, the teams are listed instead, as text', (await second.locator('.ybs-champ').count()) === 0
+    && /الأمل/.test(await second.innerText()) && (await second.locator('b', { hasText: 'x' }).count()) === 0 && /<b>x<\/b>/.test(await second.innerText()));
+  await q.setViewportSize({ width: 360, height: 800 });
+  check('no sideways scroll on a phone (past seasons)', await q.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await q.close();
 }
 
 check('no script errors on either page', errors.length === 0, errors.join(' | '));

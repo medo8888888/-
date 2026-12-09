@@ -2,6 +2,7 @@
 //   [data-yb-teams]   «صفحات الفرق المشاركة»: the approved teams with their own pages (tournament page)
 //   [data-yb-places]  «أماكن المسابقة»: the places with a map link (tournament page)
 //   [data-yb-library] «المكتبة»: the books and links the admin made public (home page)
+//   [data-yb-seasons] «المواسم السابقة»: the public archive of every closed season (tournament page, migration 0033)
 //   [data-yb-mosques] «مساجد المنطقة»: the active mosques by neighbourhood, with filters (mosques.html, migration 0032)
 //   [data-yb-ads]     a paid ad spot (home and tournament pages, migration 0028); data-yb-ads="side" is the side spot
 //                     (migration 0030): a column in the margin on very wide screens, a small card in the page otherwise
@@ -177,7 +178,54 @@
     box.querySelector('[data-yb-ads-box]').replaceChildren(card);
     box.hidden = false;
   }
+  // «المواسم السابقة» (migration 0033): every closed season, newest first: its teams, the final standings when the
+  // results were published, and the totals. No child's name is ever in the archive.
+  const PROG = { quran: 'القرآن الكريم وبناء القيم', scouts: 'الكشافة والخدمة العامة', sports: 'الفرق الرياضية', science: 'العلوم والتكنولوجيا',
+    green: 'الصحة والبيئة', media: 'الوعي والإعلام', care: 'التكافل والمساعدات' };
+  const AR_MONTH = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  const arDay = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? `${+m[3]} ${AR_MONTH[+m[2] - 1]} ${m[1]}` : ''; };
+  async function seasons(box) {
+    let data = null;
+    try { const r = await YB.rpc('yb_seasons_public', {}); data = r && r.ok ? r.data : null; } catch (e) { data = null; }
+    const past = data && Array.isArray(data.past) ? data.past : [];
+    if (!past.length) return;
+    const n = v => Number(v) || 0;
+    box.querySelector('[data-yb-seasons-list]').replaceChildren(...past.map(s => {
+      const a = s.archive || {}, t = a.totals || {}, st = Array.isArray(a.standings) ? a.standings : [];
+      const card = el('article', 'ybt-i ybs-c');
+      card.dataset.season = s.code;
+      card.append(el('h3', 'ybt-n', s.title));
+      const when = [arDay(s.starts_on), arDay(s.ends_on)].filter(Boolean).join(' – ');
+      card.append(el('p', 'ybt-k', [PROG[s.programme], when].filter(Boolean).join(' · ')));
+      if (st.length && st[0].team) {
+        const champ = el('p', 'ybs-champ');
+        champ.append(el('span', '', 'البطل: '), el('b', '', st[0].team));
+        card.append(champ);
+      }
+      const facts = [[n(t.teams), 'فريقًا'], [n(t.participants), 'مشاركًا'], [n(t.ayahs), 'آية حُفظت'], [n(t.deed_days), 'يوم تطبيق'],
+        [n(t.matches), 'مباراة'], [n(t.projects), 'مشروعًا']].filter(([v]) => v > 0);
+      if (facts.length) {
+        const ul = el('ul', 'ybs-n');
+        facts.forEach(([v, label]) => { const li = el('li'); li.append(el('b', '', String(v)), el('span', '', label)); ul.append(li); });
+        card.append(ul);
+      }
+      if (st.length) {
+        const d = el('details', 'ybs-d');
+        d.append(el('summary', '', 'الترتيب النهائي'));
+        const ol = el('ol', 'ybs-o');
+        st.forEach(x => { const li = el('li'); li.append(el('span', '', x.team), el('b', '', String(n(x.total)))); ol.append(li); });
+        d.append(ol);
+        card.append(d);
+      } else if ((a.teams || []).length) {
+        card.append(el('p', 'ybt-ad', 'الفرق: ' + a.teams.map(x => x.name).join('، ')));
+      }
+      return card;
+    }));
+    box.hidden = false;
+  }
   function run() {
+    const ss = document.querySelector('[data-yb-seasons]');
+    if (ss) seasons(ss);
     const t = document.querySelector('[data-yb-teams]'), p = document.querySelector('[data-yb-places]'), l = document.querySelector('[data-yb-library]');
     if (t) teams(t);
     if (p) places(p);

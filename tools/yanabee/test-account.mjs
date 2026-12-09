@@ -263,6 +263,13 @@ class Fake {
   storage(method, p, body, c) {
     const B = 'yanabee-submissions';
     if (c.bad) return c.bad;
+    if (this.c33 && method === 'DELETE' && c.role === 'admin' && /^object\/yanabee-(submissions|logos)$/.test(p)) {   // 0033: the season purge, between seasons only
+      this.c33init();
+      const store = p.endsWith('logos') ? this.logos : this.objects;
+      if (this.s33.seasons.some(s => s.status === 'current')) return { status: 400, body: { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' } };
+      const gone = ((body && body.prefixes) || []).filter(x => store.has(x)); gone.forEach(x => store.delete(x));
+      return { status: 200, body: gone.map(name => ({ name, bucket_id: p.slice(7) })) };
+    }
     if (p.includes('yanabee-albums') || p.includes('yanabee-library')) return this.c27store(method, p, body, c);
     if (p.includes('yanabee-ads')) return this.c28store(method, p, body, c);
     if (p.includes('yanabee-logos')) {   // 0014: <team>/<file>, the team's leader or the admin; signed-in people read
@@ -655,6 +662,76 @@ class Fake {
         good: a.map(x => x.good).filter(Boolean).sort(), better: a.map(x => x.better).filter(Boolean).sort() }; }));
     return err(404, 'PGRST202', 'Could not find the function public.' + name);
   }
+  // migration 0033: seasons. Off unless a test sets c33. One current season; closing writes the archive and one history
+  // line per account; between seasons the admin clears the season files, then starts the next (which clears the teams).
+  c33init() {
+    if (this.s33) return;
+    this.s33 = { seasons: [{ id: this.uid(), code: '2026-saff', title: 'المسابقة الأولى: سورة الصف', programme: 'quran', starts_on: '2026-11-15', ends_on: '2027-01-31', status: 'current', closed_at: null, archive: null }], history: [] };
+  }
+  c33rpc(name, body, c) {
+    if (!this.c33) return err(404, 'PGRST202', 'Could not find the function public.' + name);
+    this.c33init();
+    const ok = d => ({ status: 200, body: d }), no = e => ok({ ok: false, error: e }), raise = () => err(403, '42501', 'permission_denied');
+    const S = this.s33, cur = S.seasons.find(s => s.status === 'current');
+    const js = s => s && ({ id: s.id, code: s.code, title: s.title, programme: s.programme, starts_on: s.starts_on, ends_on: s.ends_on, status: s.status, closed_at: s.closed_at });
+    const live = () => this.teams.filter(t => t.status === 'approved' && !t.waitlist);
+    const files = () => [...this.objects.keys()].map(p => ({ bucket: 'yanabee-submissions', path: p })).concat([...this.logos.keys()].map(p => ({ bucket: 'yanabee-logos', path: p })));
+    if (name === 'yb_my_seasons') return ok(S.history.filter(x => x.user_id === c.uid).map(x => { const s = S.seasons.find(y => y.id === x.season_id);
+      return { season: s.title, code: s.code, programme: s.programme, starts_on: s.starts_on, ends_on: s.ends_on, role: x.role, team_name: x.team_name, rank: x.rank,
+        honours: x.honours, ayahs: x.ayahs, deed_days: x.deed_days, pledges_kept: x.pledges_kept, children: x.children }; }));
+    if (c.role !== 'admin') return raise();
+    if (name === 'yb_season_files') return ok(cur ? [] : files());
+    if (name === 'yb_season_admin') {
+      const last = S.seasons.filter(s => s.status === 'closed').sort((a, b) => String(b.closed_at).localeCompare(String(a.closed_at)))[0];
+      return ok({ current: js(cur), last: last ? { ...js(last), archive: last.archive } : null, approved: live().length,
+        participants: this.members.filter(m => live().some(t => t.id === m.team_id)).length,
+        accounts: new Set(this.members.filter(m => m.user_id && live().some(t => t.id === m.team_id)).map(m => m.user_id).concat(live().map(t => t.leader_id))).size,
+        files: files().length, published: !!this.published });
+    }
+    if (name === 'yb_season_edit') {
+      if (!cur) return no('no_season');
+      const p = body.p || {};
+      if (!String(p.title || '').trim()) return no('invalid_data');
+      Object.assign(cur, { title: String(p.title).trim(), programme: p.programme || cur.programme, starts_on: p.starts_on || null, ends_on: p.ends_on || null });
+      return ok({ ok: true, season: js(cur) });
+    }
+    if (name === 'yb_season_close') {
+      if (!cur) return no('no_season');
+      if (String(body.confirm || '').trim() !== cur.code) return no('confirm_mismatch');
+      const rank = t => this.published ? ((this.totals().find(r => r.team_name === t.name) || {}).rank || null) : null;
+      cur.archive = { teams: live().map(t => ({ name: t.name, area: t.area || null })), standings: this.published ? this.totals().map(r => ({ team: r.team_name, rank: r.rank, total: r.total })) : [],
+        honours: [], totals: { teams: live().length, participants: this.members.filter(m => live().some(t => t.id === m.team_id)).length }, published: !!this.published };
+      const before = S.history.length;
+      live().forEach(t => {
+        S.history.push({ user_id: t.leader_id, season_id: cur.id, role: 'leader', team_name: t.name, rank: rank(t), honours: [], ayahs: 0, deed_days: 0, pledges_kept: 0, children: [] });
+        this.members.filter(m => m.team_id === t.id && m.user_id && m.user_id !== t.leader_id).forEach(m =>
+          S.history.push({ user_id: m.user_id, season_id: cur.id, role: 'member', team_name: t.name, rank: rank(t), honours: [], ayahs: 7, deed_days: 3, pledges_kept: 2, children: [] }));
+      });
+      const kidsOf = {};
+      this.links.forEach(l => { const m = this.members.find(x => x.id === l.member_id), t = m && live().find(x => x.id === m.team_id);
+        if (t) (kidsOf[l.parent_id] = kidsOf[l.parent_id] || []).push({ first_name: m.full_name.split(' ')[0], team_name: t.name }); });
+      Object.entries(kidsOf).forEach(([pid, kids]) => S.history.push({ user_id: pid, season_id: cur.id, role: 'parent', team_name: null, rank: null, honours: [], ayahs: 0, deed_days: 0, pledges_kept: 0, children: kids }));
+      cur.status = 'closed'; cur.closed_at = new Date().toISOString();
+      this.notify([...new Set(S.history.slice(before).map(x => x.user_id))], 'season_closed', { title: cur.title });
+      return ok({ ok: true, history: S.history.length - before });
+    }
+    if (name === 'yb_season_start') {
+      const p = body.p || {}, code = String(p.code || '').trim().toLowerCase();
+      if (cur) return no('season_open');
+      if (!/^[a-z0-9][a-z0-9-]{2,30}$/.test(code) || !String(p.title || '').trim()) return no('invalid_data');
+      if (S.seasons.some(s => s.code === code)) return no('duplicate');
+      if (String(p.confirm || '').trim().toLowerCase() !== code) return no('confirm_mismatch');
+      if (p.exported !== true) return no('export_first');
+      if (files().length) return no('files_left');
+      const gone = new Set(this.teams.map(t => t.id));
+      this.teams.splice(0); this.members = this.members.filter(m => !gone.has(m.team_id)); this.links.splice(0);
+      this.published = false;
+      const s = { id: this.uid(), code, title: String(p.title).trim(), programme: p.programme || 'quran', starts_on: p.starts_on || null, ends_on: p.ends_on || null, status: 'current', closed_at: null, archive: null };
+      S.seasons.push(s);
+      return ok({ ok: true, season: js(s) });
+    }
+    return err(404, 'PGRST202', 'Could not find the function public.' + name);
+  }
   c27rpc(name, body, c) {
     if (!this.c27) return err(404, 'PGRST202', 'Could not find the function public.' + name);
     this.c27init();
@@ -804,6 +881,7 @@ class Fake {
     const raise = (key, code = 'P0001') => err(code === '42501' ? 403 : 400, code, key);
     if (/^yb_(team_links_set|place_save|place_hide|album_\w+|albums_list|library_save|library_remove)$/.test(name)) return this.c27rpc(name, body || {}, c);
     if (/^yb_feedback_(mine|save|open|close|board)$/.test(name)) return this.c32rpc(name, body || {}, c);
+    if (/^yb_(my_seasons|season_admin|season_files|season_close|season_start|season_edit)$/.test(name)) return this.c33rpc(name, body || {}, c);
     const admin = c.role === 'admin';
     const SIG = { publish_state: ['state', 'prev'], yb_seek_adults: [], yb_seek_adult_confirm: ['target', 'ok'], yb_seek_me: [], yb_seek_save: ['p'], yb_seek_stop: [], yb_seek_guardian: ['code'], yb_guardian_seekers: [], yb_seek_guardian_revoke: ['seeker'], yb_seek_pool: [],
       yb_invite_send: ['seeker'], yb_invite_cancel: ['id'], yb_invite_answer: ['id', 'accept'], yb_set_transfers: ['allow'], yb_seek_stats: [],
@@ -3071,7 +3149,7 @@ let memberEmail = 'sara@t.test', parentEmail = 'parent@t.test';
   check('member sees own consent status (received: set by the admin)', /استُلمت موافقة ولي الأمر/.test(mt));
   check('no admin / leader controls on the member screen', !(await M.locator('input[role=switch], form.a-add, button[data-fk=submit], .a-tabs-4').count()));
   const reqs = world.log.filter(l => l.who === world.profileByEmail(memberEmail).id).map(l => l.path.replace('/rest/v1/', ''));
-  check('member screen reads only my_team, my_roster, tournament_state and the own profile (never teams, team_members, profiles list)', reqs.every(r => /^(rpc\/(my_team|join_team|yb_attend_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_journey_me|yb_team_board|yb_my_pledges|yb_week_race|yb_mark_read|yb_my_scores|yb_my_prefs|yb_feed|yb_seek_me|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live|yb_feedback_mine)|my_roster|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(reqs)].join());
+  check('member screen reads only my_team, my_roster, tournament_state and the own profile (never teams, team_members, profiles list)', reqs.every(r => /^(rpc\/(my_team|join_team|yb_attend_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_journey_me|yb_team_board|yb_my_pledges|yb_week_race|yb_mark_read|yb_my_scores|yb_my_prefs|yb_feed|yb_seek_me|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live|yb_feedback_mine|yb_my_seasons)|my_roster|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(reqs)].join());
   const tour = await M.locator('.a-sched').innerText();
   check('schedule card shows the empty state before the tournament is published', /لم تُنشر بيانات البطولة بعد/.test(tour));
   // second account tries the same name
@@ -3126,7 +3204,7 @@ let memberEmail = 'sara@t.test', parentEmail = 'parent@t.test';
   const chips = await P.locator('.a-child .a-consent .a-chip').allInnerTexts();
   check('two children: one «استُلمت», one «لم تُستلم بعد»; ONE schedule card for the shared team', chips.some(c => /^استُلمت/.test(c)) && chips.some(c => /لم تُستلم/.test(c)) && (await P.locator('.a-sched').count()) === 1);
   const preqs = world.log.filter(l => l.who === world.profileByEmail(parentEmail).id).map(l => l.path.replace('/rest/v1/', ''));
-  check('parent screen reads only my_children, tournament_state and the own profile', preqs.every(r => /^(rpc\/(link_child|yb_link_requests_mine|yb_attend_mine|yb_survey_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_parent_week|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_child_journey|yb_week_race|yb_mark_read|yb_my_scores|yb_my_judging|yb_my_prefs|yb_feed|yb_guardian_seekers|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live|yb_ads_config|yb_ads_mine|yb_feedback_mine)|my_children|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(preqs)].join());
+  check('parent screen reads only my_children, tournament_state and the own profile', preqs.every(r => /^(rpc\/(link_child|yb_link_requests_mine|yb_attend_mine|yb_survey_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_parent_week|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_child_journey|yb_week_race|yb_mark_read|yb_my_scores|yb_my_judging|yb_my_prefs|yb_feed|yb_guardian_seekers|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live|yb_ads_config|yb_ads_mine|yb_feedback_mine|yb_my_seasons)|my_children|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(preqs)].join());
   check('parent console clean', P.errs.length === 0, P.errs.join('|'));
   world.P = P;
 }
@@ -7369,7 +7447,7 @@ section('security round 2: local fonts, a shared device and signing out when idl
   check('first visit: «إشعار الخصوصية» asks to read the notice, with the link', /إشعار الخصوصية/.test(await txt(nk)) && (await nk.locator('a[href="privacy.html"]').count()) === 1);
   await nk.locator('[data-fk="nack-ok"]').click();
   await P.waitForFunction(() => document.querySelector('[data-notice-ack]').hidden, null, { timeout: 8000 });
-  check('«قرأته وأوافق» is kept on the account, and the card leaves', fake.acks.get(par.id + '|2026-11-17') !== undefined);
+  check('«قرأته وأوافق» is kept on the account, and the card leaves', fake.acks.get(par.id + '|2026-12-09') !== undefined);
   await P.clock.fastForward('13:30');
   await P.waitForSelector('[data-idle]:not([hidden])', { timeout: 8000 });
   check('after 13 idle minutes a warning says the account signs out in two minutes', /ستخرج تلقائيًا بعد دقيقتين لأن هذا جهاز مشترك/.test(await txt(P.locator('[data-idle]'))));
@@ -7723,6 +7801,101 @@ section('feedback rounds after each stage (0032)');
   await OP.waitForTimeout(400);
   check('on a backend without 0032 the feedback card stays hidden (no error)', (await OP.locator('[data-feedback]:not([hidden])').count()) === 0 && OP.errs.length === 0, OP.errs.join('|'));
   await close(OP);
+}
+
+section('seasons: archive, clear the files, start the next (0033)');
+{
+  const fake = new Fake();
+  fake.c33 = true; fake.t17 = true;
+  fake.addUser({ email: 'boss33@t.test', name: 'المشرف العام', role: 'member' }); fake.setAdmin('boss33@t.test');
+  const par = fake.addUser({ email: 'p33@t.test', name: 'ولي أمر النور', role: 'parent' });
+  const lead = fake.addUser({ email: 'l33@t.test', name: 'قائد النور', role: 'leader' });
+  const mem = fake.addUser({ email: 'm33@t.test', name: 'عضو النور', role: 'member' });
+  const T33 = fake.seedTeam({ leaderEmail: 'l33@t.test', name: 'النور', status: 'approved', members: [{ name: 'سالم النور', age: 12, consent: 'received' }, ...Array.from({ length: 4 }, (_, i) => ({ name: `عضو ${i + 1}`, age: 12, consent: 'received' }))] });
+  const kid = fake.members.find(m => m.team_id === T33.id && m.full_name === 'سالم النور');
+  kid.user_id = mem.id;
+  fake.links.push({ parent_id: par.id, member_id: kid.id });
+  fake.objects.set(`${T33.id}/s1/a.jpg`, lead.id); fake.objects.set(`${T33.id}/s1/b.jpg`, lead.id); fake.logos.set(`${T33.id}/logo.png`, lead.id);
+  const txt = async l => (await l.innerText()).replace(/\s+/g, ' ');
+  const until = async (pg, f) => { for (let i = 0; i < 80 && !f(); i++) await pg.waitForTimeout(100); return f(); };
+  const cur = () => fake.s33 && fake.s33.seasons.find(s => s.status === 'current');
+
+  /* ---- the admin archives the season ---- */
+  const A = await open(fake, { label: 'c33-admin' });
+  await settle(A); await signInOk(A, 'boss33@t.test');
+  await A.locator('#at-tools').click();
+  await A.locator('[data-fk="tg-closing"]').click();
+  const D = A.locator('[data-season-desk]');
+  await D.locator('[data-fk="sd-close-open"]').waitFor({ timeout: 8000 });
+  const dt = await txt(D);
+  check('«المواسم» sits in «الختام»: the current season, its code and its numbers', /موسم جارٍ/.test(dt) && /سورة الصف/.test(dt) && /2026-saff/.test(dt) && /الفرق المعتمدة 1/.test(dt) && /ملفات الموسم .* 3/.test(dt), dt.slice(0, 300));
+  await D.locator('[data-fk="sd-close-open"]').click();
+  check('with the results unpublished, the desk warns that the standings will not be archived', await D.locator('[data-sd-unpublished]').isVisible());
+  await D.locator('[data-fk="sd-confirm"]').fill('2026-saf');
+  await D.locator('[data-fk="sd-close"]').click();
+  check('a wrong code is refused on the page; the season stays open', /لا يطابق/.test(await txt(D)) && !!cur());
+  await D.locator('[data-fk="sd-confirm"]').fill('2026-saff');
+  await D.locator('[data-fk="sd-close"]').click();
+  await until(A, () => !cur());
+  const hist = fake.s33.history;
+  check('«أرشف الموسم» closes it and keeps one line for the leader, the member and the parent', !cur() && hist.length === 3
+    && hist.some(x => x.user_id === lead.id && x.role === 'leader') && hist.some(x => x.user_id === mem.id && x.role === 'member') && hist.some(x => x.user_id === par.id && x.role === 'parent'));
+  check('the public archive names teams only, never a child', JSON.stringify(fake.s33.seasons[0].archive).includes('النور') && !JSON.stringify(fake.s33.seasons[0].archive).includes('سالم'));
+  check('everybody with a line is told «انتهى الموسم»', [lead.id, mem.id, par.id].every(id => fake.notes.some(n => n.kind === 'season_closed' && n.user_id === id)));
+
+  /* ---- between seasons: step 1 the files, step 2 the next season ---- */
+  await D.locator('[data-sd-files="3"]').waitFor({ timeout: 8000 });
+  check('between seasons the desk says so and counts 3 files to clear', /بين موسمين/.test(await txt(D)));
+  await D.locator('[data-fk="sd-purge"]').click();
+  await until(A, () => fake.objects.size === 0 && fake.logos.size === 0);
+  check('«احذف ملفات الموسم» deletes the project photos and the team logo through the storage API', fake.objects.size === 0 && fake.logos.size === 0
+    && fake.log.some(e => e.method === 'DELETE' && e.path.endsWith('/object/yanabee-logos')));
+  await D.locator('[data-sd-files="0"]').waitFor({ timeout: 8000 });
+  await D.locator('[data-fk="sd-new-code"]').fill('Q2027');
+  await D.locator('[data-fk="sd-new-title"]').fill('المسابقة الثانية: سورة الجمعة');
+  await D.locator('[data-fk="sd-new-confirm"]').fill('q2027-x');
+  await D.locator('.a-sd-new button[type=submit]').click();
+  check('a code that does not match its confirmation is refused on the page', /لا يطابق/.test(await txt(D)) && fake.s33.seasons.length === 1);
+  await D.locator('[data-fk="sd-new-confirm"]').fill('q2027');
+  await D.locator('.a-sd-new button[type=submit]').click();
+  check('without «نزّلت نسخة Excel» ticked the new season does not start', /نزّل نسخة Excel/.test(await txt(D)) && fake.s33.seasons.length === 1);
+  await D.locator('[data-fk="sd-new-exported"]').check();
+  await D.locator('.a-sd-new button[type=submit]').click();
+  await until(A, () => !!cur());
+  check('«ابدأ الموسم الجديد» starts «q2027» and clears last season\'s teams', cur() && cur().code === 'q2027' && fake.teams.length === 0 && fake.links.length === 0);
+  await A.waitForTimeout(1200);   // the page reloads
+  check('the admin console clean (0033)', A.errs.length === 0, A.errs.join('|'));
+  await close(A);
+
+  /* ---- «مواسمي»: the member, the parent and the leader, now without a team ---- */
+  const M = await open(fake, { label: 'c33-member', mobile: true });
+  await settle(M); await signInOk(M, 'm33@t.test');
+  await M.locator('[data-my-seasons]:not([hidden])').waitFor({ timeout: 8000 });
+  const mt = await txt(M.locator('[data-my-seasons]'));
+  check('the member, back to «انضم إلى فريقك», still sees «مواسمي»: the season, the team and the ayahs', /سورة الصف/.test(mt) && /النور/.test(mt) && /عضو/.test(mt) && /7 آية/.test(mt), mt);
+  check('the member console clean (0033)', M.errs.length === 0, M.errs.join('|'));
+  await close(M);
+  const P = await open(fake, { label: 'c33-parent', mobile: true });
+  await settle(P); await signInOk(P, 'p33@t.test');
+  await P.locator('[data-my-seasons]:not([hidden])').waitFor({ timeout: 8000 });
+  const pt = await txt(P.locator('[data-my-seasons]'));
+  check('the parent\'s line names the child by first name and team only', /ولي أمر/.test(pt) && /سالم \(النور\)/.test(pt) && !/سالم النور/.test(pt), pt);
+  await close(P);
+  const L = await open(fake, { label: 'c33-leader' });
+  await settle(L); await signInOk(L, 'l33@t.test');
+  await L.locator('[data-my-seasons]:not([hidden])').waitFor({ timeout: 8000 });
+  check('the leader, with no team in the new season, sees «مواسمي» under «أنشئ الفريق»', /قائد فريق/.test(await txt(L.locator('[data-my-seasons]'))));
+  check('the leader console clean (0033)', L.errs.length === 0, L.errs.join('|'));
+  await close(L);
+
+  /* ---- a backend without 0033: nothing shows, nothing breaks ---- */
+  const old = new Fake();
+  old.addUser({ email: 'm33o@t.test', name: 'عضو', role: 'member' });
+  const OM = await open(old, { label: 'c33-old-member', mobile: true });
+  await settle(OM); await signInOk(OM, 'm33o@t.test');
+  await OM.waitForTimeout(400);
+  check('on a backend without 0033 «مواسمي» stays hidden (no error)', (await OM.locator('[data-my-seasons]:not([hidden])').count()) === 0 && OM.errs.length === 0, OM.errs.join('|'));
+  await close(OM);
 }
 
 section('network hosts and console');

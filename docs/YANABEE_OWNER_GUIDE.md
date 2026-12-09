@@ -54,6 +54,35 @@ Everyone with an account gets their own dashboard in «حسابي»: the admin, 
 | 15 – 24 Jan: finals | «أدوات الإدارة» → «المباريات»: the qualified teams; appeals («التظلمات») within 48 hours. |
 | 25 – 30 Jan | «الأثر»: open the parents' survey, then copy the impact report for partners and sponsors. «تصدير»: the Excel workbook. |
 | 31 Jan: the ceremony | «أدوات الإدارة» → «الختام»: honours, certificates, the ceremony show on the big screen. |
+| After the ceremony | «الختام» → «المواسم»: archive the season (see below). |
+
+## Between two seasons (archive, clean, start again)
+
+The site runs one season at a time. The first one is `2026-saff` («المسابقة الأولى: سورة الصف»). Everything is in
+«أدوات الإدارة» → «الختام» → «المواسم»:
+
+1. **Publish the final results first** («التحكيم»). Otherwise the archive keeps the teams without their standings.
+2. **Archive the season.** Type the season code to confirm. This saves:
+   - a public archive on «لوحة البطولة» → «المواسم السابقة»: teams, standings, honours per team and the totals,
+     with no child's name;
+   - one line per account in «مواسمي».
+   
+   Nothing is deleted yet; the season's pages stay as they are.
+3. **Download the Excel copy** («تصدير»). It is the only full copy of the season once you start the next one.
+4. **Delete the season files** (step 1 on the card): project photos, news photos, team logos and albums.
+   Profile pictures, the library and ads stay.
+5. **Start the next season** (step 2 on the card). Give it:
+   - a new code (for example `q2027-jumua`) and a title;
+   - one of the seven programmes;
+   - its dates.
+   
+   This clears teams, members, results, dates, memorisation, news, the leaders' room and judging.
+   It keeps accounts, settings, venues, mosques, the library, ads, feedback rounds, «مواسمي» and the archive.
+   Leaders then register their teams again from «حسابي».
+
+Between steps 2 and 5, sign-up for teams is closed and says so.
+
+To move the data to your own Supabase project in Frankfurt, do it between steps 3 and 5: `docs/YANABEE_MOVE_FRANKFURT.md`.
 
 ## Rules the site keeps for you
 
