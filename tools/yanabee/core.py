@@ -8,7 +8,7 @@ here. Entry point: python3 tools/yanabee/build.py — see docs/YANABEE.md.
 import html as _html
 import re
 
-from content import COMP, FAQ, LEADERS, METHOD, PLATFORM, PRIVACY, QURAN, ROOT  # noqa: F401  (re-exported for page modules)
+from content import COMP, FAQ, LEADERS, METHOD, PLATFORM, PRIVACY, QURAN, ROOT, STRONG  # noqa: F401  (re-exported for page modules)
 
 SITE = ROOT / 'site' / 'yanabee'
 
@@ -181,6 +181,7 @@ PAGES = [
     ('lab.html', 'مختبر ينابيع', 'target'),
     ('register.html', 'سجّل فريقك', 'file-text'),
     ('leaders.html', 'إعداد القادة', 'user-check'),
+    ('strong.html', 'المؤمن القوي', 'trophy'),
     ('method.html', 'منهجية التطبيق', 'route'),
     ('tournament.html', 'لوحة البطولة', 'chart'),
     ('account.html', 'حسابي', 'user'),
@@ -189,7 +190,7 @@ PAGES = [
     ('privacy.html', 'الخصوصية وحماية البيانات', 'lock'),
 ]
 PAGE_LABEL = {f: label for f, label, _ in PAGES}
-TOP_HIDE = {'register.html', 'leaders.html', 'method.html', 'tournament.html', 'account.html', 'privacy.html', 'faq.html', 'mosques.html'}  # in the menu sheet and footer, not the top bar
+TOP_HIDE = {'register.html', 'leaders.html', 'strong.html', 'method.html', 'tournament.html', 'account.html', 'privacy.html', 'faq.html', 'mosques.html'}  # in the menu sheet and footer, not the top bar
 TOP_PARENT = {'register.html': 'competition.html', 'method.html': 'quran.html', 'tournament.html': 'competition.html'}
 
 # Platform sections -> page. Quran sections all live on quran.html.
@@ -213,7 +214,7 @@ SEC_ICON = {'s1': 'eye', 's2': 'users', 's3': 'accessibility', 's4': 'megaphone'
 
 # The newer documents: every (sub)section id -> its page (registration and consent live on register.html).
 DOC_PAGE = {}
-for _doc, _page in ((COMP, 'competition.html'), (LEADERS, 'leaders.html'), (METHOD, 'method.html'), (PRIVACY, 'privacy.html'),
+for _doc, _page in ((COMP, 'competition.html'), (LEADERS, 'leaders.html'), (STRONG, 'strong.html'), (METHOD, 'method.html'), (PRIVACY, 'privacy.html'),
                     (FAQ, 'faq.html')):
     for _s in _doc.sections:
         _pg = 'register.html' if _s.id in ('c-form', 'c-consent') else 'tournament.html' if _s.id == 'c-format' else _page
@@ -227,6 +228,8 @@ SEC_ICON.update({
     'c-q1': 'target', 'c-card': 'grid', 'c-format': 'trophy', 'fm-football': 'trophy', 'fm-chess': 'cpu',
     'l-idea': 'lightbulb', 'l-axes': 'compass', 'l-targets': 'target', 'l-select': 'user-check', 'l-weeks': 'calendar',
     'l-meeting': 'clock', 'l-practice': 'users', 'l-success': 'gauge', 'l-roles': 'network', 'l-outputs': 'award',
+    'y-facts': 'trophy', 'y-vision': 'eye', 'y-axes': 'layers', 'y-weeks': 'calendar', 'y-card': 'grid', 'y-partners': 'handshake',
+    'y-recruit': 'megaphone', 'y-interview': 'user-check',
     'm-intro': 'book-open', 'm-fields': 'home', 'm-phases': 'route', 'm-workshop': 'lightbulb', 'm-roles': 'users',
     'm-media': 'megaphone', 'm-meeting': 'clock', 'm-showcase': 'image', 'm-impact': 'chart',
 })
@@ -369,7 +372,7 @@ def page(fn, title, body, desc, css=(), js=(), base=None, head=''):
     foot_comp = ''.join(f'<a href="{h}">{lab}</a>' for h, lab in (
         ('competition.html', 'المسابقة الأولى: سورة الصف'), ('competition.html#c-league', 'لائحة دوري كرة القدم'),
         ('register.html', 'استمارة تسجيل فريق'), ('register.html#c-consent', 'موافقة ولي الأمر'),
-        ('tournament.html', 'لوحة البطولة: المجموعات والنتائج'), ('account.html', 'حسابي: الدخول وإنشاء حساب'), ('leaders.html', 'المرحلة الثانية: إعداد القادة'),
+        ('tournament.html', 'لوحة البطولة: المجموعات والنتائج'), ('account.html', 'حسابي: الدخول وإنشاء حساب'), ('leaders.html', 'المرحلة الثانية: إعداد القادة'), ('strong.html', 'برنامج «المؤمن القوي» للشباب'),
         ('method.html', 'منهجية ربط القرآن بالسلوك')))
 
     def tab(h, label, icon):

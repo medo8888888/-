@@ -216,10 +216,11 @@ PLATFORM = parse('platform')
 QURAN = parse('quran')
 COMP = parse('competition')   # المسابقة الأولى لسورة الصف: لوائح، تسجيل، شراكة، مستهدفات
 LEADERS = parse('leaders')    # المرحلة الثانية: إعداد القادة والمساعدين
+STRONG = parse('strong')      # برنامج «المؤمن القوي» للشباب (17–22)
 METHOD = parse('method')      # ملحق: منهجية ربط القرآن بالسلوك والتطبيق
 PRIVACY = parse('privacy')    # إشعار الخصوصية وحماية البيانات (كُتب للموقع، لا من وثائق المشروع)
 FAQ = parse('faq')            # الأسئلة الشائعة (أجوبة من الوثائق ومما يفعله الموقع)
-DOCS = {'platform': PLATFORM, 'quran': QURAN, 'comp': COMP, 'leaders': LEADERS, 'method': METHOD, 'privacy': PRIVACY, 'faq': FAQ}
+DOCS = {'platform': PLATFORM, 'quran': QURAN, 'comp': COMP, 'leaders': LEADERS, 'strong': STRONG, 'method': METHOD, 'privacy': PRIVACY, 'faq': FAQ}
 
 
 if __name__ == '__main__':  # quick structural dump

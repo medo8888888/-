@@ -73,7 +73,7 @@ def comp_band():
     split = (('الحفظ', 10), ('الفهم', 15), ('التطبيق', 45), ('كرة القدم', 20), ('الشطرنج', 10))
     split_html = ''.join(f'<li style="--w:{v}%;--k:{i}"><b>{v}</b><span>{t(n)}</span></li>' for i, (n, v) in enumerate(split))
     more = (('competition.html#c-league', 'لائحة دوري كرة القدم', 'shield'), ('register.html#c-consent', 'موافقة ولي الأمر', 'user-check'),
-            ('leaders.html', 'المرحلة الثانية: إعداد القادة', 'flag'), ('method.html', 'منهجية ربط القرآن بالسلوك', 'route'))
+            ('leaders.html', 'المرحلة الثانية: إعداد القادة', 'flag'), ('strong.html', 'برنامج «المؤمن القوي» للشباب', 'trophy'), ('method.html', 'منهجية ربط القرآن بالسلوك', 'route'))
     more_html = ''.join(f'<a href="{h}">{ic(i)}<span>{t(lab)}</span></a>' for h, lab, i in more)
     return f'''
 <section class="sec cband" id="competition" aria-labelledby="cband-h">
