@@ -883,7 +883,7 @@ begin
   returning * into c;
   if c.id is null then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
   if c.user_id is not null and st in ('accepted', 'declined') then
-    perform public.yb_notify(array[c.user_id], 'lead_review', jsonb_build_object('status', st));
+    perform public.yb_notify(array[c.user_id], 'lead_cand_review', jsonb_build_object('status', st));
   end if;
   return jsonb_build_object('ok', true);
 end $$;

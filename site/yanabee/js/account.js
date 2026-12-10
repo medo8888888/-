@@ -308,7 +308,7 @@
     return r && r.leaked ? 'كلمة المرور هذه ظهرت في تسريبات بيانات منشورة على الإنترنت، فقد يجرّبها من يحاول اختراق الحسابات. اختر كلمة أخرى لم تستعملها في مواقع أخرى.' : '';
   }
   // the date of privacy.html (content/yanabee/privacy.txt @updated): a new date asks every account to read it again
-  const NOTICE_V = '2026-12-09';
+  const NOTICE_V = '2026-12-10';
   // signs the person out after `minutes` without using the page; a warning two minutes before
   function idleGuard(minutes, why) {
     if (S.idle) S.idle.stop();
@@ -2077,7 +2077,8 @@
     }
     // three groups instead of one long page: what the admin does every week, around the matches, and with the leaders
     const groups = [['week', 'هذا الأسبوع', [th, aw, weekReportCard()]], ['matches', 'المباريات', [qualifiedDesk(), appealsDesk(false), matchStaffDesk(), incidentsDesk()]], ['leaders', 'القادة', [tk, leadReviewDesk(), leadMeetDesk(), teamLinksDesk()]], ['impact', 'الأثر', [impactReportCard(), feedbackDesk(), attendBoardCard(), surveyDesk()]], ['privacy', 'الخصوصية', [linkRequestsCard('alr', true), adultsDesk(), privacyDesk(false), photoConsentDesk()]],
-      ['closing', 'الختام', [honoursDesk(), ceremonyCard(), certCard(true), teamReportCard(null, A.teams.filter(t => t.status === 'approved' && !t.waitlist).map(t => ({ id: t.id, name: t.name }))), seasonDesk()]]];
+      ['closing', 'الختام', [honoursDesk(), ceremonyCard(), certCard(true), teamReportCard(null, A.teams.filter(t => t.status === 'approved' && !t.waitlist).map(t => ({ id: t.id, name: t.name }))), seasonDesk()]],
+      ['progs', 'البرامج', [strongDesk(), leadersDesk()]]];
     const boxes = groups.map(g => h('div', { class: 'a-home', 'data-tools-group': g[0], hidden: g[0] !== (A.toolsGroup || 'week') }, g[2]));
     const tabs = groups.map(g => h('button', { type: 'button', class: 'a-deed-c', 'aria-pressed': String(g[0] === (A.toolsGroup || 'week')), 'data-fk': 'tg-' + g[0], onclick: () => {
       A.toolsGroup = g[0];
@@ -2879,6 +2880,615 @@
     });
     return el;
   }
+  /* --- the two programmes of the owner's files (migration 0034, 10 Dec 2026): «المؤمن القوي» (strong.html: the sign-up
+     form of section 06, the interview out of 20 of section 07, groups of 8-10 with a mentor, the strength card and the
+     pledge of section 04) and phase two «إعداد القادة» (leaders.html: the team leaders nominate on four criteria of 25%,
+     the administration reviews, the weekly leadership evaluation, attendance, the final result at 75% with the practical
+     test and the safety rules, the certificate and the medal). Every card stays hidden on a backend without 0034. */
+  const PR_ROUND = { open: 'التسجيل مفتوح', closed: 'التسجيل مغلق — المقابلات والمراجعة', running: 'البرنامج جارٍ', done: 'انتهت الدفعة' };
+  const SA_ST = { submitted: 'وصل طلبك — بانتظار المقابلة', accepted: 'مقبول في البرنامج', waitlist: 'قائمة الانتظار / قبول مشروط', declined: 'نعتذر هذه المرة', withdrawn: 'انسحبت من البرنامج' };
+  const SA_ADM = { submitted: 'جديد', accepted: 'مقبول', waitlist: 'انتظار', declined: 'اعتذار', withdrawn: 'انسحب' };
+  const SA_TONE = { submitted: 'brand', accepted: 'ok', waitlist: 'sun', declined: 'bad', withdrawn: 'muted' };
+  const ST_AXIS = { physical: 'البدني والرياضي', cultural: 'الثقافي والتوعوي', skills: 'التدريبي والقيادي', volunteer: 'التطوعي والمجتمعي' };
+  const ST_SPORT = { none: 'لا أمارس الرياضة حاليًا', sometimes: 'أمارسها أحيانًا', regular: 'أمارسها بانتظام' };
+  const ST_CARD = [['s1', 'البدني'], ['s2', 'الثقافي'], ['s3', 'التدريب والتطوع'], ['s4', 'السلوك والانضباط']];
+  const ST_IV = [['i1', 'الدافعية والحماس'], ['i2', 'الجدية والالتزام'], ['i3', 'روح الفريق والمرونة'], ['i4', 'المبادرة والتطوع']];
+  const ST_SUGGEST = { accepted: 'قبول مباشر', waitlist: 'قائمة انتظار / قبول مشروط', declined: 'يُعتذر منه بلطف' };
+  const ST_PLEDGE = 'أتعهد بأن أكون صادقاً مع نفسي وفريقي، وأن أسعى لتطوير بدني وعقلي ومهاراتي لخدمة ديني ومجتمعي بروح إيجابية منضبطة.';
+  const ST_HADITH = '«المؤمن القوي خير وأحب إلى الله من المؤمن الضعيف»';
+  const LD_NOM = [['c1', 'الالتزام والانضباط'], ['c2', 'تطبيق القيم والسلوك الإيجابي'], ['c3', 'التعاون والعمل الجماعي'], ['c4', 'المبادرة وتحمل المسؤولية']];
+  const LD_WEEK = [['c1', 'الالتزام والانضباط'], ['c2', 'السلوك الإيجابي وتحمل المسؤولية'], ['c3', 'التواصل والعمل الجماعي'], ['c4', 'إدارة الأنشطة والتطبيق']];
+  const LD_ST = { nominated: 'مرشّح — بانتظار مراجعة الإدارة', accepted: 'مقبول في البرنامج', declined: 'لم يُقبل الترشيح', withdrawn: 'سُحب الترشيح' };
+  const LD_TONE = { nominated: 'brand', accepted: 'ok', declined: 'bad', withdrawn: 'muted' };
+  const LD_MOTTO = 'من التميز في التطبيق إلى القيادة وصناعة الأثر';
+  const PROG_ERR = { applications_closed: 'باب التسجيل مغلق الآن.', already_decided: 'بُتّ في طلبك، فلا يُعدَّل بعد الآن.', name_three: 'اكتب الاسم الثلاثي (ثلاث كلمات على الأقل).',
+    age_range: 'البرنامج للأعمار من 17 إلى 22 عامًا.', bad_phone: 'اكتب رقم الهاتف أرقامًا فقط (ويمكن أن يبدأ بـ +).', guardian_phone: 'رقم ولي الأمر مطلوب لطلاب الثانوي.',
+    pledge_needed: 'إقرار الالتزام مطلوب للتسجيل.', invalid_data: 'أكمل الحقول المطلوبة واكتبها بوضوح.', not_accepted: 'هذا للمقبولين في البرنامج فقط.', no_round: 'لا دفعة جارية الآن.',
+    not_running: 'تُكتب البطاقات والتقييمات بعد بدء الأسابيع.', bad_step: 'لا يمكن الانتقال إلى هذه المرحلة مباشرة.', round_running: 'أنهِ الدفعة أولًا، ثم احذفها.',
+    confirm_mismatch: 'العنوان الذي كتبته لا يطابق عنوان الدفعة.', group_full: 'المجموعة ممتلئة: 10 مشاركين على الأكثر.', no_account: 'لا يوجد حساب بهذا البريد. اطلب منه إنشاء حساب في الموقع أولًا.',
+    duplicate: 'موجود من قبل في هذه الدفعة.', participant_first: 'يوقّع المشارك الميثاق أولًا، ثم الموجّه.', no_evals: 'اكتب تقييمًا أسبوعيًا واحدًا على الأقل قبل النتيجة.',
+    not_found: 'لم يعد موجودًا. حدّث الصفحة.', iv_all: 'اختر درجة لكل معيار من المعايير الأربعة.', card_all: 'اختر درجة لكل محور من المحاور الأربعة.',
+    pick_member: 'اختر العضو الذي ترشّحه.', score_25: 'كل معيار من 0 إلى 25.' };
+  const latin = s => String(s == null ? '' : s).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+  const PHONE_RE = /^\+?[0-9][0-9 -]{5,18}[0-9]$/;
+  const studyOf = f => (f.level === 'school' ? `الصف ${f.grade || ''} — ${f.school || ''}` : `${f.major || ''} — ${f.school || ''}`);
+  const scoreSel = (max, val, attrs) => h('select', Object.assign({ class: 'a-select a-sc' }, attrs || {}), h('option', { value: '', text: '—' }),
+    Array.from({ length: max + 1 }, (_, i) => h('option', { value: String(i), selected: val !== null && val !== undefined && val !== '' && Number(val) === i, text: String(i) })));
+  const infoList = rows => h('ul', { class: 'a-tool-l a-pg-info' }, rows.filter(z => z[1] !== null && z[1] !== undefined && z[1] !== '')
+    .map(([k, v, ltr]) => h('li', {}, h('span', { text: k }), h('b', { dir: ltr ? 'ltr' : null, text: String(v) }))));
+  // strong.html links to account.html#strong; the wish survives signing in or up (the sign-in tabs rewrite the hash)
+  try { if (location.hash === '#strong') sessionStorage.setItem('yb-want', 'strong'); } catch (e) { /* storage blocked */ }
+  const wantStrong = () => { let w = location.hash === '#strong'; try { w = w || sessionStorage.getItem('yb-want') === 'strong'; } catch (e) { /* storage blocked */ } return w; };
+  const wantDone = () => { try { sessionStorage.removeItem('yb-want'); } catch (e) { /* storage blocked */ } };
+  // «برامج ينابيع» and the mentor's card read the same answer: one request per screen
+  let progMemo = null;
+  const progMine = fresh => { if (fresh || !progMemo || Date.now() - progMemo.at > 1500) progMemo = { at: Date.now(), p: YB.rpc('yb_strong_mine', {}) }; return progMemo.p; };
+  const progFail = msg => (x, at) => { if (x && sessionLost(x)) return; msg.textContent = errMsg(x, PROG_ERR); msg.hidden = false; say(msg.textContent); if (at) at.focus(); };
+  const liveMsg = () => h('p', { class: 'a-live-msg', role: 'alert', hidden: true });
+
+  // the strength card of section 04: 12 weeks x four axes of 0-5, the totals out of 60 and 240, the mentor's notes
+  function strongCardTable(card, rating) {
+    const by = {};
+    ((card && card.weeks) || []).forEach(w => { by[w.week] = w; });
+    const s = (card && card.sums) || { s1: 0, s2: 0, s3: 0, s4: 0, total: 0 };
+    return h('div', { class: 'a-tablewrap' }, h('table', { class: 'a-tbl a-st-card', 'data-strong-card': '', 'aria-label': 'بطاقة القوة: الدرجات الأسبوعية' },
+      h('thead', {}, h('tr', {}, ['الأسبوع', ...ST_CARD.map(c => `${c[1]} (5ن)`), 'المجموع (20)', 'ملاحظات الموجّه'].map(t => h('th', { scope: 'col', text: t })))),
+      h('tbody', {}, Array.from({ length: 12 }, (_, i) => {
+        const w = by[i + 1];
+        return h('tr', { 'data-week': String(i + 1), class: w ? null : 'a-st-empty' }, h('th', { scope: 'row', text: String(i + 1) }),
+          ST_CARD.map(c => h('td', { text: w ? String(w[c[0]]) : '—' })), h('td', {}, w ? h('b', { text: String(w.total) }) : '—'), h('td', { text: (w && w.note) || '' }));
+      })),
+      h('tfoot', {}, h('tr', {}, h('th', { scope: 'row', text: 'الإجمالي' }), ST_CARD.map(c => h('td', { text: `${s[c[0]]} / 60` })),
+        h('td', {}, h('b', { 'data-strong-total': String(s.total), text: `${s.total} / 240` })), h('td', { text: 'التقدير العام: ' + (rating || '') })))));
+  }
+  // the card on paper (A4), with the participant's details and both signatures
+  function strongSheet(o) {
+    const signed = at => (at ? '✓ ' + arDate(String(at).slice(0, 10)) : '........................');
+    return h('div', {}, h('h1', { text: 'بطاقة المتابعة الفردية للمشاركين (بطاقة القوة)' }),
+      h('p', { text: 'مشروع ينابيع التربوي والتنموي — برنامج «المؤمن القوي» للشباب' + (o.title ? ' — ' + o.title : '') }),
+      h('p', { text: `اسم المشارك: ${o.name || ''}` }), h('p', { text: `المرحلة الدراسية / التخصص: ${o.study || ''}` }),
+      h('p', { text: `المجموعة / الفريق: ${o.group || ''}` }), h('p', { text: `اسم الموجّه (Mentor): ${o.mentor || ''}` }),
+      strongCardTable(o.card, o.rating),
+      h('p', { text: 'ميثاق والتزام المشارك: ' + ST_PLEDGE }),
+      h('p', { class: 'a-print-sign', text: `توقيع المشارك: ${signed(o.p_at)}` }), h('p', { class: 'a-print-sign', text: `توقيع الموجّه التربوي: ${signed(o.m_at)}` }));
+  }
+  // week 12: «الحفل الختامي والتخريج وتوزيع الشهادات»
+  const strongCert = (name, title, card) => certNode({ kind: 'strong', title: 'شهادة إتمام', pre: 'تشهد إدارة مشروع ينابيع بإتمام', name,
+    line: `برنامج «المؤمن القوي» للشباب (12 أسبوعاً): قوة البدن، وقوة الفكر، وقوة المهارة، وقوة العطاء${title ? ' — ' + title : ''}${card && card.sums && card.sums.weeks ? `، بمجموع ${card.sums.total} من 240 نقطة في بطاقة القوة` : ''}.`, ayah: ST_HADITH });
+  // leaders.txt week 16: «شهادات القائد المساعد المعترف به» و«أوسمة التميز القيادي»; «تُمنح شهادة إتمام من مشروع ينابيع»
+  const leadCerts = (c, title) => [certNode({ kind: 'lead', title: 'شهادة القائد المساعد المعترف به', pre: 'تشهد إدارة مشروع ينابيع باجتياز', name: c.full_name,
+    line: `برنامج المرحلة الثانية «إعداد القادة والمساعدين المتميزين» (16 أسبوعًا)${title ? ' — ' + title : ''}، بنسبة ${pts(c.score)}%، مع اجتياز التطبيق العملي والالتزام بضوابط السلامة. شهادة إتمام من مشروع ينابيع.`, ayah: LD_MOTTO }),
+  c.medal ? certNode({ kind: 'medal', title: 'وسام التميز القيادي', pre: 'تمنح إدارة مشروع ينابيع وسام التميز القيادي إلى', name: c.full_name,
+    line: 'تقديرًا للتميّز في برنامج «إعداد القادة»، والجاهزية لاستلام فريق جديد في المبادرات القادمة.', ayah: LD_MOTTO }) : null].filter(Boolean);
+  // the weekly leadership evaluation (leaders.txt «لقاء التقييم القيادي الأسبوعي»)
+  const leadEvalTable = ev => h('div', { class: 'a-tablewrap' }, h('table', { class: 'a-tbl a-st-card', 'data-lead-evals': '', 'aria-label': 'لقاء التقييم القيادي الأسبوعي' },
+    h('thead', {}, h('tr', {}, ['الأسبوع', ...LD_WEEK.map(c => `${c[1]} (25)`), 'المجموع (100)', 'ملاحظة المشرف'].map(t => h('th', { scope: 'col', text: t })))),
+    h('tbody', {}, ev.map(e => h('tr', { 'data-week': String(e.week) }, h('th', { scope: 'row', text: String(e.week) }), LD_WEEK.map(c => h('td', { text: String(e[c[0]]) })),
+      h('td', {}, h('b', { text: String(e.total) })), h('td', { text: e.note || '' }))))));
+  // a week picker (1..n) and four score inputs that follow the saved week
+  function weekScores(n, saved, crit, max, fkp) {
+    let next = 1;
+    while (next < n && saved[next]) next += 1;
+    const wid = uid('f'), wk = h('select', { id: wid, class: 'a-select', 'data-fk': fkp + '-week' },
+      Array.from({ length: n }, (_, i) => h('option', { value: String(i + 1), selected: i + 1 === next, text: `الأسبوع ${i + 1}${saved[i + 1] ? ' ✓' : ''}` })));
+    const ids = crit.map(() => uid('f'));
+    const ins = crit.map((c, i) => (max === 5 ? scoreSel(5, saved[next] ? saved[next][c[0]] : '', { id: ids[i], 'data-fk': `${fkp}-${c[0]}` })
+      : h('input', { id: ids[i], inputmode: 'numeric', maxLength: 2, autocomplete: 'off', 'data-fk': `${fkp}-${c[0]}`, value: saved[next] ? String(saved[next][c[0]]) : '' })));
+    const nid = uid('f'), note = h('input', { id: nid, maxLength: 300, 'data-fk': fkp + '-note', value: (saved[next] && saved[next].note) || '' });
+    wk.addEventListener('change', () => { const w = saved[Number(wk.value)]; ins.forEach((x, i) => { x.value = w ? String(w[crit[i][0]]) : ''; }); note.value = (w && w.note) || ''; });
+    return { wk, wid, ins, ids, note, nid };
+  }
+
+  // section 06: the sign-up form, its five parts in the file's order. f: the saved form when editing.
+  function strongForm(f, done) {
+    f = f || {};
+    const I = {}, id = k => (I[k] = I[k] || uid('f'));
+    const inp = (k, attrs) => h('input', Object.assign({ id: id(k), 'data-fk': 'sf-' + k, value: f[k] === null || f[k] === undefined ? '' : String(f[k]) }, attrs));
+    const sel = (k, map, cur) => h('select', { id: id(k), class: 'a-select', 'data-fk': 'sf-' + k }, Object.keys(map).map(v => h('option', { value: v, selected: v === cur, text: map[v] })));
+    const area = (k, max) => h('textarea', { id: id(k), class: 'a-note-in', rows: 2, maxLength: max, 'data-fk': 'sf-' + k, value: f[k] || '' });
+    const name = inp('full_name', { maxLength: 80, autocomplete: 'name' }), age = inp('age', { inputmode: 'numeric', maxLength: 2, autocomplete: 'off' });
+    const wa = inp('whatsapp', { type: 'tel', dir: 'ltr', maxLength: 20, autocomplete: 'tel', placeholder: '+961 70 000 000' }), place = inp('area', { maxLength: 60 });
+    const level = sel('level', { school: 'طالب ثانوي', university: 'طالب جامعي' }, f.level || 'school');
+    const grade = sel('grade', { 11: 'الصف 11', 12: 'الصف 12' }, String(f.grade || '12')), major = inp('major', { maxLength: 60 }), school = inp('school', { maxLength: 80 });
+    const gp = inp('guardian_phone', { type: 'tel', dir: 'ltr', maxLength: 20 });
+    const sport = sel('sport_level', ST_SPORT, f.sport_level || 'sometimes'), games = inp('games', { maxLength: 120 }), health = area('health_note', 300);
+    const axis = sel('axis_pref', ST_AXIS, f.axis_pref || 'physical'), vol = area('volunteering', 300), skill = inp('skill_goal', { maxLength: 200 });
+    const pledge = h('input', { type: 'checkbox', id: id('pledge'), 'data-fk': 'sf-pledge', checked: !!f.pledge });
+    const gW = fField('الصف الدراسي', grade, id('grade')), mW = fField('التخصص الجامعي', major, id('major'));
+    const gpHint = h('small', { class: 'a-hint', 'data-sf-gp-hint': '' });
+    const gpW = h('div', { class: 'a-f' }, h('label', { for: id('guardian_phone'), class: 'a-l', text: 'رقم ولي الأمر' }), gp, gpHint);
+    const sync = () => { const sc = level.value === 'school'; gW.hidden = !sc; mW.hidden = sc; gpHint.textContent = sc ? 'مطلوب لطلاب الثانوي.' : 'اختياري لطلاب الجامعات.'; };
+    level.addEventListener('change', sync);
+    sync();
+    const form = h('form', { class: 'a-form a-sf', 'aria-label': 'استمارة التسجيل في «المؤمن القوي»', 'data-strong-form': '' },
+      h('h5', { text: '1. البيانات الشخصية' }), fField('الاسم الثلاثي', name, id('full_name')), fField('العمر (17–22)', age, id('age')),
+      fField('رقم الواتساب', wa, id('whatsapp')), fField('المنطقة السكنية', place, id('area')),
+      h('h5', { text: '2. الوضع الدراسي' }), fField('المرحلة', level, id('level')), gW, mW, fField('اسم المدرسة أو الجامعة', school, id('school')), gpW,
+      h('h5', { text: '3. الجانب البدني والصحي' }), fField('مستوى ممارسة الرياضة', sport, id('sport_level')), fField('الألعاب المفضلة', games, id('games')),
+      h('div', { class: 'a-f' }, h('label', { for: id('health_note'), class: 'a-l', text: 'أي ملاحظات صحية لمراعاتها من قِبل المدرب' }), health,
+        h('small', { class: 'a-hint', text: 'يراها موجّه مجموعتك والإدارة فقط. اتركها فارغة إن لم يكن هناك شيء.' })),
+      h('h5', { text: '4. أسئلة الفرز والميول' }), fField('أكثر المحاور جذباً', axis, id('axis_pref')), fField('الخبرات التطوعية السابقة', vol, id('volunteering')),
+      fField('المهارة التي تطمح لاكتسابها خلال 3 أشهر', skill, id('skill_goal')),
+      h('h5', { text: '5. إقرار الالتزام' }), h('label', { class: 'a-check', for: id('pledge') }, pledge, h('span', { text: 'أتعهد بحضور لقاءين أسبوعياً لمدة 12 أسبوعاً والالتزام بروح الفريق.' })),
+      h('p', { class: 'a-hint', text: 'تقرأ استمارتك لجنة الفرز في إدارة المشروع، ثم موجّه مجموعتك إن قُبلت. لا يراها أحد غيرهم، وتُحذف مع حسابك.' }),
+      h('div', { class: 'a-actions' }, submitBtn(f.full_name ? 'احفظ التعديل' : 'أرسل التسجيل', 'send')));
+    bind(form, async () => {
+      const p = { full_name: nameKey(name.value), age: num(latin(age.value)), whatsapp: latin(wa.value).trim(), area: nameKey(place.value), level: level.value,
+        grade: level.value === 'school' ? grade.value : '', major: level.value === 'university' ? nameKey(major.value) : '', school: nameKey(school.value),
+        guardian_phone: latin(gp.value).trim(), sport_level: sport.value, games: nameKey(games.value), health_note: health.value.trim(), axis_pref: axis.value,
+        volunteering: vol.value.trim(), skill_goal: nameKey(skill.value), pledge: pledge.checked };
+      const bad = (k, el) => showErr(form, PROG_ERR[k], el);
+      if (p.full_name.split(' ').length < 3) return bad('name_three', name);
+      if (p.age === null || p.age < 17 || p.age > 22) return bad('age_range', age);
+      if (!PHONE_RE.test(p.whatsapp)) return bad('bad_phone', wa);
+      if (p.area.length < 2) return bad('invalid_data', place);
+      if (p.level === 'university' && p.major.length < 2) return bad('invalid_data', major);
+      if (p.school.length < 2) return bad('invalid_data', school);
+      if (p.level === 'school' && !p.guardian_phone) return bad('guardian_phone', gp);
+      if (p.guardian_phone && !PHONE_RE.test(p.guardian_phone)) return bad('bad_phone', gp);
+      if (p.skill_goal.length < 3) return bad('invalid_data', skill);
+      if (!p.pledge) return bad('pledge_needed', pledge);
+      const x = await YB.rpc('yb_strong_apply', { p });
+      if (!x.ok) {
+        if (sessionLost(x)) return;
+        return showErr(form, errMsg(x, PROG_ERR), { name_three: name, age_range: age, bad_phone: wa, guardian_phone: gp, pledge_needed: pledge }[x.error] || name);
+      }
+      showErr(form, '');
+      done(!!(x.data && x.data.edited));
+    });
+    return form;
+  }
+
+  // everybody: «برامج ينابيع»: my «المؤمن القوي» application and card, my «إعداد القادة» candidacy, the certificates.
+  // Hidden while there is nothing for this account (no open round, no application, no candidacy).
+  function programmesCard(opts) {
+    const noApply = !!(opts && opts.noApply);   // a parent's home: the young person signs up from their own account
+    const el = h('section', { class: 'a-card a-prog', 'aria-labelledby': 'pg-h', 'data-programmes': '', hidden: true });
+    let formOpen = false;
+    function load(focus, fresh) {
+      Promise.all([progMine(fresh), YB.rpc('yb_lead_mine', {})]).then(([s, l]) => {
+        if (!s.ok && !l.ok) { el.hidden = true; return; }   // a backend without 0034
+        const sm = s.ok && s.data ? s.data : null, lm = l.ok && l.data ? l.data : null, want = wantStrong();
+        const msg = liveMsg(), fail = progFail(msg);
+        const parts = [];
+        if (sm) {
+          const r = sm.round, a = sm.app, sec = [];
+          if (a) {
+            const f = a.form || {}, ar = a.round || {}, live = ar.status !== 'done';
+            sec.push(h('div', { class: 'a-mf-h' }, chip(SA_ST[a.status] || a.status, SA_TONE[a.status]), h('span', { class: 'a-hint', text: ar.title || '' })));
+            if (a.status === 'submitted') sec.push(h('p', { class: 'a-hint', text: 'تتواصل معك لجنة الفرز لمقابلة سريعة (5 – 7 دقائق) على رقم الواتساب الذي كتبته.' }));
+            if (a.status === 'waitlist') sec.push(h('p', { class: 'a-hint', text: 'أنت في قائمة الانتظار أو القبول المشروط. نخبرك في حسابك حين يتغيّر شيء.' }));
+            if (a.status === 'declined') sec.push(h('p', { class: 'a-hint', text: 'شكرًا لتسجيلك. نعتذر هذه المرة بكل محبة، ونرحّب بك في الدفعة القادمة.' }));
+            if (a.status === 'accepted') {
+              sec.push(h('p', { 'data-pg-group': '', text: a.group ? `مجموعتك: ${a.group.name}${a.group.mentor ? ' — موجّهك التربوي: ' + a.group.mentor : ''}` : 'تُعلن مجموعتك وموجّهك قريبًا.' }),
+                h('h5', { text: 'ميثاق والتزام المشارك' }), h('blockquote', { class: 'a-st-pledge', text: ST_PLEDGE }),
+                h('p', { class: 'a-hint', 'data-pg-signed': a.pledge_signed_at ? (a.mentor_signed_at ? 'both' : 'me') : 'none',
+                  text: a.pledge_signed_at ? `وقّعت الميثاق في ${arDate(String(a.pledge_signed_at).slice(0, 10))}${a.mentor_signed_at ? '، ووقّعه موجّهك.' : '، وبقي توقيع موجّهك.'}` : 'وقّع الميثاق ليبدأ التزامك مع فريقك.' }),
+                !a.pledge_signed_at && live ? h('div', { class: 'a-actions' }, btn('وقّع الميثاق', 'check', 'btn-primary', e => {
+                  const b = e.currentTarget; b.disabled = true;
+                  YB.rpc('yb_strong_pledge_sign', {}).then(x => { b.disabled = false; if (!x.ok) return fail(x); say('وُقّع الميثاق. بالتوفيق!'); load('pg-print', true); });
+                }, { 'data-fk': 'pg-sign' })) : null,
+                h('h5', { text: 'بطاقة القوة' }), strongCardTable(a.card, a.rating),
+                h('div', { class: 'a-actions' }, btn('اطبع البطاقة', 'printer', 'btn-ghost', () => printSheets([strongSheet({ title: ar.title, name: f.full_name, study: studyOf(f),
+                  group: a.group && a.group.name, mentor: a.group && a.group.mentor, card: a.card, rating: a.rating, p_at: a.pledge_signed_at, m_at: a.mentor_signed_at })], 'strong'), { 'data-fk': 'pg-print' }),
+                  !live ? btn('اطبع شهادة الإتمام', 'award', 'btn-primary', () => printSheets([strongCert(f.full_name, ar.title, a.card)], 'certs'), { 'data-fk': 'pg-cert' }) : null));
+            }
+            if (a.status === 'submitted' && r && r.taking && r.id === ar.id) {
+              sec.push(h('details', { class: 'a-plg-past', open: formOpen, ontoggle: e => { formOpen = e.target.open; } }, h('summary', { 'data-fk': 'pg-edit', text: 'عدّل طلبك' }),
+                strongForm(f, () => { formOpen = false; say('حُفظ التعديل.'); load('pg-edit', true); })));
+            }
+            if (live && ['submitted', 'waitlist', 'accepted'].includes(a.status)) {
+              sec.push(h('div', { class: 'a-actions' }, armed(btn('انسحب من البرنامج', 'x', 'btn-ghost', null, { 'data-fk': 'pg-withdraw' }), 'اضغط مرة أخرى للانسحاب', () =>
+                YB.rpc('yb_strong_withdraw', {}).then(x => { if (!x.ok) return fail(x); say('سُجّل انسحابك. نتمنى لك التوفيق.'); load('pg-strong-h', true); }))));
+            }
+          } else if (r && r.taking && !(noApply && !want)) {
+            const open = formOpen || want;
+            const box = h('div', { hidden: !open }, strongForm(null, () => { formOpen = false; say('وصل تسجيلك. تتواصل معك لجنة الفرز قريبًا.'); load('pg-strong-h', true); }));
+            sec.push(h('p', { class: 'a-lead', text: `«${r.title}»: برنامج الشباب المتكامل (12 أسبوعاً) لطلاب الثانوي (11–12) والجامعات (17–22 عاماً) — لقاءان أسبوعياً — المقاعد محدودة.${r.apply_until ? ' آخر موعد: ' + arDate(r.apply_until) + '.' : ''}` }),
+              h('p', { class: 'a-hint' }, h('a', { href: 'strong.html', text: 'اقرأ عن البرنامج' }), ' — سجّل من حسابك أنت، لا من حساب ولي الأمر.'),
+              open ? null : h('div', { class: 'a-actions' }, btn('سجّل الآن', 'send', 'btn-primary', e => { formOpen = true; box.hidden = false; e.currentTarget.parentNode.remove(); focusIn(box, 'sf-full_name'); }, { 'data-fk': 'pg-apply' })),
+              box);
+          } else if (want) {
+            sec.push(h('p', { class: 'a-hint', 'data-pg-closed': '', text: r ? `التسجيل في «${r.title}» مغلق الآن.` : 'لا دفعة مفتوحة للتسجيل في «المؤمن القوي» الآن. تابع صفحة البرنامج.' }));
+          }
+          if (sec.length) parts.push(h('div', { class: 'a-prog-s', 'data-pg-strong': a ? a.status : (r && r.taking ? 'apply' : 'none') },
+            h('h4', { tabindex: '-1', 'data-fk': 'pg-strong-h' }, icon('star'), h('span', { text: 'المؤمن القوي' }), r ? chip(PR_ROUND[r.status], r.status === 'open' ? 'ok' : 'muted') : null), sec));
+        }
+        if (lm) {
+          const rd = lm.round || {}, ev = lm.evals || [], att = (lm.attended || []).length, n = lm.nomination || {};
+          const sec = [h('div', { class: 'a-mf-h' }, chip(LD_ST[lm.status] || lm.status, LD_TONE[lm.status]), h('span', { class: 'a-hint', text: rd.title || '' }))];
+          if (lm.status === 'nominated') sec.push(h('p', { class: 'a-hint', text: `رشّحك ${n.by || 'مشرفك'} لبرنامج «إعداد القادة»: المرحلة الثانية من مشروع ينابيع (16 أسبوعًا). تراجع إدارة المشروع الترشيحات، ونخبرك بالقرار هنا.` }));
+          if (lm.status === 'accepted') {
+            sec.push(h('p', { 'data-pg-att': String(att), text: `حضرت ${att} من 16 لقاءً (المستهدف 90%)${lm.avg !== null && lm.avg !== undefined ? ` · متوسط تقييمك الأسبوعي ${pts(lm.avg)} من 100` : ''}.` }),
+              ev.length ? leadEvalTable(ev) : h('p', { class: 'a-hint', text: 'يكتب المشرف تقييمك في لقاء التقييم القيادي الأسبوعي.' }),
+              h('p', { class: 'a-hint', text: 'المستوى المقترح للاجتياز: 75% على الأقل، مع اجتياز التطبيق العملي (قيادة نشاط 30 – 60 دقيقة) والالتزام بضوابط السلامة.' }));
+          }
+          if (lm.result) {
+            sec.push(h('p', { 'data-pg-result': lm.result }, chip(lm.result === 'pass' ? 'اجتزت البرنامج' : 'لم تكتمل شروط الاجتياز بعد', lm.result === 'pass' ? 'ok' : 'warn'),
+              ` النتيجة ${pts(lm.score)}% · التطبيق العملي: ${lm.practical_ok ? 'اجتاز' : 'لم يجتز'} · ضوابط السلامة: ${lm.safety_ok ? 'ملتزم' : 'لم يلتزم'} `, lm.medal ? chip('وسام التميز القيادي', 'ok') : null));
+            if (lm.result === 'pass') sec.push(h('div', { class: 'a-actions' }, btn(lm.medal ? 'اطبع الشهادة والوسام' : 'اطبع الشهادة', 'award', 'btn-primary', () => printSheets(leadCerts(lm, rd.title), 'certs'), { 'data-fk': 'pg-lead-cert' })));
+          }
+          parts.push(h('div', { class: 'a-prog-s', 'data-pg-lead': lm.status }, h('h4', {}, icon('user-check'), h('span', { text: 'إعداد القادة — المرحلة الثانية' })), sec));
+        }
+        if (!parts.length) { el.hidden = true; return; }
+        put(el, h('h3', { id: 'pg-h' }, icon('award'), h('span', { text: 'برامج ينابيع' })), msg, parts);
+        el.hidden = false;
+        if (focus) focusIn(el, focus);
+        if (want && sm) {
+          wantDone();
+          requestAnimationFrame(() => { try { el.scrollIntoView({ block: 'start' }); } catch (e) { /* old browser */ } focusIn(el, sm.app ? 'pg-strong-h' : 'sf-full_name'); });
+        }
+      });
+    }
+    load();
+    return el;
+  }
+
+  // the mentor's week: one strength card per participant (four axes 0-5 and a note), the general rating, the signature
+  function strongCardEditor(a, done, fail) {
+    const saved = {};
+    ((a.card && a.card.weeks) || []).forEach(w => { saved[w.week] = w; });
+    const W = weekScores(12, saved, ST_CARD, 5, 'sc-' + a.id);
+    return h('form', { class: 'a-form a-sc-f', 'aria-label': 'درجات الأسبوع في بطاقة القوة', onsubmit: e => {
+      e.preventDefault();
+      const empty = W.ins.find(s => s.value === '');
+      if (empty) return fail({ error: 'card_all' }, empty);
+      YB.rpc('yb_strong_card_save', { app_id: a.id, week: Number(W.wk.value), s1: +W.ins[0].value, s2: +W.ins[1].value, s3: +W.ins[2].value, s4: +W.ins[3].value, note: W.note.value }).then(x => {
+        if (!x.ok) return fail(x, W.wk);
+        say(`حُفظ الأسبوع ${W.wk.value}: ${x.data && x.data.total} من 20.`); done(`sc-${a.id}-week`);
+      });
+    } }, h('div', { class: 'a-sa-g' }, fField('الأسبوع', W.wk, W.wid), ST_CARD.map((c, i) => fField(`${c[1]} (5ن)`, W.ins[i], W.ids[i]))),
+    fField('ملاحظات الموجّه', W.note, W.nid), h('div', { class: 'a-actions' }, submitBtn('احفظ الأسبوع', 'check')));
+  }
+  function strongMentorCard() {
+    const el = h('section', { class: 'a-card a-prog a-tool-w', 'aria-labelledby': 'smc-h', 'data-strong-mentor': '', hidden: true });
+    const openSet = new Set();
+    function load(focus, fresh) {
+      progMine(fresh).then(r => {
+        if (!r.ok || !r.data || !r.data.mentor) { el.hidden = true; return; }
+        YB.rpc('yb_strong_mentor', {}).then(m => {
+          const gs = m.ok && Array.isArray(m.data) ? m.data : [];
+          if (!gs.length) { el.hidden = true; return; }
+          const msg = liveMsg(), fail = progFail(msg);
+          const again = f => load(f, true);
+          const row = (g, p) => {
+            const rid = uid('f'), rating = h('input', { id: rid, maxLength: 120, value: p.rating || '', 'data-fk': 'sm-rating-' + p.id });
+            const sums = (p.card && p.card.sums) || { total: 0 };
+            return h('details', { class: 'a-plg-past', 'data-mmember': p.id, open: openSet.has(p.id), ontoggle: e => { if (e.target.open) openSet.add(p.id); else openSet.delete(p.id); } },
+              h('summary', { 'data-fk': 'sm-open-' + p.id }, h('span', { text: p.full_name }), ' ', chip(`${sums.total} / 240`, 'muted'), p.mentor_signed_at ? chip('الميثاق موقّع', 'ok') : null),
+              infoList([['العمر', p.age], ['الدراسة', studyOf(p)], ['واتساب', p.whatsapp, 1], ['رقم ولي الأمر', p.guardian_phone, 1], ['ملاحظات صحية', p.health_note]]),
+              strongCardTable(p.card, p.rating),
+              g.round_status === 'running' ? strongCardEditor(p, again, fail) : null,
+              h('p', { class: 'a-hint', text: p.pledge_signed_at ? (p.mentor_signed_at ? 'وقّع المشارك والموجّه ميثاق الالتزام.' : 'وقّع المشارك ميثاق الالتزام، وبقي توقيعك.') : 'لم يوقّع المشارك ميثاق الالتزام بعد.' }),
+              h('div', { class: 'a-actions' }, p.pledge_signed_at && !p.mentor_signed_at ? btn('وقّع بصفتك الموجّه', 'check', 'btn-primary', () =>
+                YB.rpc('yb_strong_mentor_sign', { app_id: p.id }).then(x => { if (!x.ok) return fail(x); say('وُقّع الميثاق.'); again('sm-open-' + p.id); }), { 'data-fk': 'sm-sign-' + p.id }) : null,
+              btn('اطبع البطاقة', 'printer', 'btn-ghost', () => printSheets([strongSheet({ title: g.round, name: p.full_name, study: studyOf(p), group: g.name, mentor: (S.me && S.me.full_name) || '',
+                card: p.card, rating: p.rating, p_at: p.pledge_signed_at, m_at: p.mentor_signed_at })], 'strong'), { 'data-fk': 'sm-print-' + p.id })),
+              h('form', { class: 'a-form', 'aria-label': 'التقدير العام', onsubmit: e => {
+                e.preventDefault();
+                YB.rpc('yb_strong_rating', { app_id: p.id, rating: rating.value }).then(x => { if (!x.ok) return fail(x, rating); say('حُفظ التقدير العام.'); again('sm-rating-' + p.id); });
+              } }, fField('التقدير العام', rating, rid), h('div', { class: 'a-actions' }, submitBtn('احفظ التقدير', 'check'))));
+          };
+          put(el, h('h3', { id: 'smc-h' }, icon('users'), h('span', { text: 'مجموعتي في «المؤمن القوي»' })),
+            h('p', { class: 'a-lead', text: 'أنت الموجّه التربوي (Mentor). تُمنح الدرجات أسبوعياً من 0 إلى 5 في كل محور (المجموع الأسبوعي 20 نقطة، والإجمالي 240 نقطة). أرقام الهواتف والملاحظات الصحية لك وللإدارة فقط.' }), msg,
+            gs.map(g => h('div', { class: 'a-prog-s', 'data-mgroup': g.id }, h('h4', {}, h('span', { text: g.name }), ' ', chip(PR_ROUND[g.round_status] || '', g.round_status === 'running' ? 'ok' : 'muted'), chip(`${g.members.length} / 10`, 'muted')),
+              g.round_status !== 'running' ? h('p', { class: 'a-hint', text: 'تُكتب بطاقات القوة حين تبدأ الأسابيع الاثنا عشر.' }) : null,
+              g.members.length ? g.members.map(p => row(g, p)) : h('p', { class: 'a-hint', text: 'لا مشاركين في مجموعتك بعد.' }))));
+          el.hidden = false;
+          if (focus) focusIn(el, focus);
+        });
+      });
+    }
+    load();
+    return el;
+  }
+
+  // four nomination scores of 0-25 with a running total (leaders.txt «اختيار المشاركين»)
+  function nomScores(fkp) {
+    const ids = LD_NOM.map(() => uid('f')), sc = LD_NOM.map((c, i) => h('input', { id: ids[i], inputmode: 'numeric', maxLength: 2, autocomplete: 'off', 'data-fk': `${fkp}-${c[0]}` }));
+    const tot = h('b', { 'data-ln-total': '', text: '0 / 100' });
+    sc.forEach(x => x.addEventListener('input', () => { tot.textContent = `${sc.reduce((n, y) => n + (num(latin(y.value)) || 0), 0)} / 100`; }));
+    const read = () => sc.map(x => num(latin(x.value)));
+    return { sc, read, nodes: [h('div', { class: 'a-sa-g' }, LD_NOM.map((c, i) => fField(`${c[1]} (25%)`, sc[i], ids[i]))), h('p', { class: 'a-hint' }, 'المجموع: ', tot)] };
+  }
+  const badScore = v => v.findIndex(n => n === null || n < 0 || n > 25);
+
+  // the team leader: «رشّح لإعداد القادة»
+  function leadNominateCard() {
+    const el = h('section', { class: 'a-card a-prog', 'aria-labelledby': 'lnc-h', 'data-lead-nominate': '', hidden: true });
+    function load(focus) {
+      YB.rpc('yb_lead_noms_mine', {}).then(r => {
+        if (!r.ok || !r.data) { el.hidden = true; return; }
+        const d = r.data, rd = d.round, mine = d.mine || [];
+        if (!rd || (!rd.taking && !mine.length)) { el.hidden = true; return; }
+        const msg = liveMsg(), fail = progFail(msg);
+        const taken = new Set(mine.filter(c => c.status !== 'withdrawn').map(c => c.full_name + '|' + c.team_name));
+        const free = (d.members || []).filter(m => !taken.has(m.full_name + '|' + m.team));
+        const sid = uid('f'), who = h('select', { id: sid, class: 'a-select', 'data-fk': 'ln-who' }, h('option', { value: '', text: '— اختر عضوًا —' }),
+          free.map(m => h('option', { value: m.id, text: `${m.full_name} (${m.team})` })));
+        const N = nomScores('ln');
+        const rid = uid('f'), why = h('textarea', { id: rid, class: 'a-note-in', rows: 2, maxLength: 400, 'data-fk': 'ln-reason', placeholder: 'مثال: ملتزم بالحضور، يبادر بمساعدة زملائه، ويطبّق قيم الأسبوع.' });
+        const form = rd.taking && free.length ? h('form', { class: 'a-form a-ln-f', 'aria-label': 'رشّح عضوًا لإعداد القادة', onsubmit: e => {
+          e.preventDefault();
+          if (!who.value) return fail({ error: 'pick_member' }, who);
+          const v = N.read(), bad = badScore(v);
+          if (bad >= 0) return fail({ error: 'score_25' }, N.sc[bad]);
+          YB.rpc('yb_lead_nominate', { p: { member_id: who.value, c1: v[0], c2: v[1], c3: v[2], c4: v[3], reason: why.value } }).then(x => {
+            if (!x.ok) return fail(x, who);
+            say('وصل الترشيح إلى إدارة المشروع.'); load('ln-who');
+          });
+        } }, fField('العضو المرشّح', who, sid), N.nodes, fField('لماذا ترشّحه؟', why, rid), h('div', { class: 'a-actions' }, submitBtn('رشّح', 'send'))) : null;
+        put(el, h('h3', { id: 'lnc-h' }, icon('user-check'), h('span', { text: 'رشّح لإعداد القادة' })),
+          h('p', { class: 'a-lead', text: `«${rd.title}»: المرحلة الثانية من مشروع ينابيع، 16 أسبوعًا لقادة الفرق والأعضاء الأكثر تميزًا في الالتزام، تطبيق القيم، المبادرة، والتعاون. يرشح المشرفون المشاركين المتميزين من المرحلة الأولى، وتراجع إدارة المشروع الترشيحات.${rd.apply_until ? ' آخر موعد: ' + arDate(rd.apply_until) + '.' : ''}` }),
+          msg, form, !rd.taking ? h('p', { class: 'a-hint', text: 'أُغلق باب الترشيح. تتابع الإدارة المرشّحين.' }) : null,
+          mine.length ? [h('h4', { text: 'ترشيحاتي' }), h('ul', { class: 'a-tool-l' }, mine.map(c => h('li', { 'data-lnom': c.id }, h('span', { text: `${c.full_name} (${c.team_name}) — ${c.total} / 100` }),
+            chip(LD_ST[c.status] || c.status, LD_TONE[c.status]), c.status === 'nominated' && rd.taking ? armed(btn('اسحب', 'x', 'btn-ghost', null, { 'data-fk': 'ln-del-' + c.id }), 'اضغط مرة أخرى للسحب', () =>
+              YB.rpc('yb_lead_remove', { id: c.id }).then(x => { if (!x.ok) return fail(x); say('سُحب الترشيح.'); load('ln-who'); })) : null)))] : null,
+          h('p', { class: 'a-hint' }, h('a', { href: 'leaders.html', text: 'خطة المرحلة الثانية كاملة' })));
+        el.hidden = false;
+        if (focus) focusIn(el, focus);
+      });
+    }
+    load();
+    return el;
+  }
+
+  // the admin: one programme round (new, edit, the steps open -> closed -> running -> done)
+  function progRoundBox(kind, r, reload, fail) {
+    const k = kind === 'strong' ? 'st' : 'ld', ids = { t: uid('f'), a: uid('f'), s: uid('f') };
+    const title = h('input', { id: ids.t, maxLength: 100, value: r ? r.title : (kind === 'strong' ? 'المؤمن القوي — الدفعة الأولى' : 'إعداد القادة — الدفعة الأولى'), 'data-fk': `pr-${k}-title` });
+    const until = h('input', { id: ids.a, type: 'date', value: (r && r.apply_until) || '', 'data-fk': `pr-${k}-until` });
+    const starts = h('input', { id: ids.s, type: 'date', value: (r && r.starts_on) || '', 'data-fk': `pr-${k}-starts` });
+    const form = h('form', { class: 'a-form', 'aria-label': r ? 'بيانات الدفعة' : 'دفعة جديدة', onsubmit: e => {
+      e.preventDefault();
+      YB.rpc('yb_prog_round_save', { p: { kind, title: title.value, apply_until: until.value || null, starts_on: starts.value || null } }).then(x => {
+        if (!x.ok) return fail(x, title);
+        say(r ? 'حُفظت بيانات الدفعة.' : (kind === 'strong' ? 'فُتح التسجيل في الدفعة الجديدة.' : 'فُتح باب الترشيح.')); reload(r ? `pr-${k}-edit` : `pr-${k}-closed`);
+      });
+    } }, fField('عنوان الدفعة', title, ids.t), fField(kind === 'strong' ? 'آخر موعد للتسجيل' : 'آخر موعد للترشيح', until, ids.a), fField('يبدأ البرنامج', starts, ids.s),
+    h('div', { class: 'a-actions' }, submitBtn(r ? 'احفظ' : (kind === 'strong' ? 'افتح التسجيل' : 'افتح باب الترشيح'), r ? 'check' : 'flag')));
+    if (!r) return h('div', { 'data-pr-new': kind }, h('h4', { text: 'دفعة جديدة' }), form);
+    const step = (st, label, ic, primary) => {
+      const b = btn(label, ic, primary ? 'btn-primary' : 'btn-ghost', null, { 'data-fk': `pr-${k}-${st}` });
+      const run = () => YB.rpc('yb_prog_round_status', { kind, status: st }).then(x => { if (!x.ok) return fail(x); say(PR_ROUND[st] + '.'); reload(`pr-${k}-edit`); });
+      if (st === 'done') return armed(b, 'اضغط مرة أخرى لإنهاء الدفعة', run);
+      b.addEventListener('click', run);
+      return b;
+    };
+    const steps = { open: [step('closed', kind === 'strong' ? 'أغلق التسجيل وابدأ المقابلات' : 'أغلق باب الترشيح وابدأ المراجعة', 'lock', true)],
+      closed: [step('running', kind === 'strong' ? 'ابدأ الأسابيع الاثني عشر' : 'ابدأ الأسابيع الستة عشر', 'flag', true), step('open', kind === 'strong' ? 'أعد فتح التسجيل' : 'أعد فتح الترشيح', 'repeat')],
+      running: [step('done', 'أنهِ الدفعة', 'award')] }[r.status] || [];
+    return h('div', { 'data-pr-round': kind, 'data-pr-status': r.status },
+      h('p', { class: 'a-lead', text: `«${r.title}» · ${PR_ROUND[r.status]}${r.apply_until ? ' · آخر موعد: ' + arDate(r.apply_until) : ''}${r.starts_on ? ' · يبدأ: ' + arDate(r.starts_on) : ''}` }),
+      h('div', { class: 'a-actions' }, steps),
+      h('details', { class: 'a-plg-past' }, h('summary', { 'data-fk': `pr-${k}-edit`, text: 'تعديل بيانات الدفعة' }), form),
+      kind === 'strong' ? h('p', { class: 'a-hint' }, 'نص الإعلان وخطاب الشراكة جاهزان للنسخ في ', h('a', { href: 'strong.html#y-recruit', text: 'صفحة البرنامج' }), '، ويوجّهان المتقدّمين إلى التسجيل من حساباتهم.') : null);
+  }
+  // the admin: finished rounds stay for the record until deleted (the title typed to confirm)
+  function progDoneBox(kind, list, reload, fail) {
+    if (!list || !list.length) return null;
+    const k = kind === 'strong' ? 'st' : 'ld';
+    return h('details', { class: 'a-plg-past', 'data-pr-done': kind }, h('summary', { 'data-fk': `pr-${k}-past`, text: `الدفعات المنتهية (${list.length})` }),
+      list.map(x => {
+        const cid = uid('f'), conf = h('input', { id: cid, autocomplete: 'off', 'data-fk': `pr-${k}-del-in-${x.id}`, placeholder: x.title });
+        const ready = (x.ready || []).map(c => `${c.full_name} (${c.team_name})${c.medal ? ' — وسام التميز القيادي' : ''}`);
+        return h('div', { class: 'a-prog-s', 'data-pr-past': x.id }, h('p', {}, h('b', { text: x.title }), ` — انتهت ${x.done_at ? arDate(String(x.done_at).slice(0, 10)) : ''}`,
+          kind === 'strong' ? ` · ${x.apps || 0} طلبًا` : ` · اجتاز ${x.passed || 0}`),
+        kind === 'leaders' ? [h('h5', { text: 'قائمة بالجاهزين للمشاركة في فرق ومبادرات مستقبلية تحت الإشراف' }),
+          ready.length ? h('ul', { class: 'a-tool-l', 'data-pr-ready': x.id }, ready.map(t => h('li', { text: t }))) : h('p', { class: 'a-hint', text: 'لم يجتز أحد في هذه الدفعة.' }),
+          ready.length ? h('div', { class: 'a-actions' }, btn('انسخ القائمة', 'check', 'btn-ghost', async () => say((await copyText(`${x.title}\n` + ready.map(t => '- ' + t).join('\n'))) ? 'نُسخت القائمة.' : 'تعذّر النسخ.'), { 'data-fk': `pr-ld-copy-${x.id}` })) : null] : null,
+        fField(`لحذف الدفعة وكل ما فيها نهائيًا اكتب عنوانها: ${x.title}`, conf, cid),
+        h('div', { class: 'a-actions' }, armed(btn('احذف الدفعة', 'trash', 'btn-ghost', null, { 'data-fk': `pr-${k}-del-${x.id}` }), 'اضغط مرة أخرى للحذف النهائي', () =>
+          YB.rpc('yb_prog_round_delete', { id: x.id, confirm: conf.value }).then(y => { if (!y.ok) return fail(y, conf); say('حُذفت الدفعة.'); reload(`pr-${k}-past`); }))));
+      }));
+  }
+
+  // the admin: «المؤمن القوي» (rounds, applications and interviews, decisions, groups and mentors, cards, certificates)
+  function strongDesk() {
+    const el = h('section', { class: 'a-card a-adm a-tool-w a-prog', 'aria-labelledby': 'sdk-h', 'data-strong-desk': '', hidden: true });
+    const openSet = new Set();
+    let filter = 'all';
+    function load(focus) {
+      YB.rpc('yb_strong_admin', {}).then(r => {
+        if (!r.ok || !r.data) return;
+        const d = r.data, cur = d.round, apps = d.apps || [], groups = d.groups || [];
+        const msg = liveMsg(), fail = progFail(msg);
+        const count = s => apps.filter(a => a.status === s).length;
+        let body = null;
+        if (cur) {
+          // groups and mentors
+          const gid = { n: uid('f'), m: uid('f') };
+          const gName = h('input', { id: gid.n, maxLength: 40, 'data-fk': 'sg-name', placeholder: 'مثال: مجموعة الفجر' });
+          const gMail = h('input', { id: gid.m, type: 'email', dir: 'ltr', autocomplete: 'off', 'data-fk': 'sg-mail', placeholder: 'mentor@example.com' });
+          let editId = null;
+          const gForm = h('form', { class: 'a-form', 'aria-label': 'مجموعة', onsubmit: e => {
+            e.preventDefault();
+            YB.rpc('yb_strong_group_save', { p: { id: editId, name: gName.value, mentor_email: gMail.value.trim() } }).then(x => {
+              if (!x.ok) return fail(x, x.error === 'no_account' ? gMail : gName);
+              say('حُفظت المجموعة.'); load('sg-name');
+            });
+          } }, fField('اسم المجموعة', gName, gid.n), fField('بريد حساب الموجّه التربوي (Mentor)', gMail, gid.m), h('div', { class: 'a-actions' }, submitBtn('احفظ المجموعة', 'check')));
+          const groupsBox = h('div', { class: 'a-prog-s', 'data-sdk-groups': '' }, h('h4', { text: 'المجموعات والموجّهون' }),
+            h('p', { class: 'a-hint', text: 'مجموعات صغيرة (8–10 شباب) تحت إشراف موجّه تربوي. يحتاج الموجّه حسابًا في الموقع؛ يرى مجموعته ويكتب بطاقة القوة الأسبوعية من حسابه.' }),
+            groups.length ? h('ul', { class: 'a-tool-l' }, groups.map(g => h('li', { 'data-sgroup': g.id }, h('span', { text: `${g.name} — ${g.mentor || 'بلا موجّه بعد'}` }), h('b', { text: `${g.members} / 10` }),
+              btn('عدّل', null, 'btn-ghost', () => { editId = g.id; gName.value = g.name; gMail.value = g.mentor_email || ''; gName.focus(); }, { 'data-fk': 'sg-edit-' + g.id, 'aria-label': `عدّل ${g.name}` }),
+              armed(btn('احذف', 'trash', 'btn-ghost', null, { 'data-fk': 'sg-del-' + g.id, 'aria-label': `احذف ${g.name}` }), 'اضغط مرة أخرى للحذف', () =>
+                YB.rpc('yb_strong_group_remove', { id: g.id }).then(x => { if (!x.ok) return fail(x); say('حُذفت المجموعة، وبقي أعضاؤها بلا مجموعة.'); load('sg-name'); }))))) : h('p', { class: 'a-hint', text: 'لا مجموعات بعد.' }),
+            gForm);
+          // the applications
+          const appRow = a => {
+            const f = a.form || {}, live = a.status !== 'withdrawn';
+            const ivIds = ST_IV.map(() => uid('f')), ivs = ST_IV.map((c, i) => scoreSel(5, a[c[0]], { id: ivIds[i], 'data-fk': `sa-${c[0]}-${a.id}` }));
+            const nid = uid('f'), note = h('textarea', { id: nid, class: 'a-note-in', rows: 2, maxLength: 500, 'data-fk': 'sa-note-' + a.id, value: a.interview_note || '' });
+            const sum = h('b', { 'data-sa-total': a.id, text: a.iv_total === null || a.iv_total === undefined ? '—' : `${a.iv_total} / 20` });
+            const sug = h('span', { text: a.suggested ? ' — ' + ST_SUGGEST[a.suggested] : '' });
+            ivs.forEach(s => s.addEventListener('change', () => {
+              if (ivs.some(x => x.value === '')) return;
+              const t = ivs.reduce((n, x) => n + Number(x.value), 0);
+              sum.textContent = `${t} / 20`; sug.textContent = ' — ' + ST_SUGGEST[t >= 15 ? 'accepted' : t >= 11 ? 'waitlist' : 'declined'];
+            }));
+            const ivForm = h('form', { class: 'a-form a-sa-iv', 'aria-label': 'درجات المقابلة', onsubmit: e => {
+              e.preventDefault();
+              const empty = ivs.find(s => s.value === '');
+              if (empty) return fail({ error: 'iv_all' }, empty);
+              YB.rpc('yb_strong_interview', { app_id: a.id, i1: +ivs[0].value, i2: +ivs[1].value, i3: +ivs[2].value, i4: +ivs[3].value, note: note.value }).then(x => {
+                if (!x.ok) return fail(x);
+                say(`حُفظت المقابلة: ${x.data.total} من 20 — ${ST_SUGGEST[x.data.suggested]}.`); load('sa-open-' + a.id);
+              });
+            } }, h('h5', { text: 'المقابلة (من 20 درجة)' }), h('div', { class: 'a-sa-g' }, ST_IV.map((c, i) => fField(`${i + 1}. ${c[1]} (5 درجات)`, ivs[i], ivIds[i]))),
+            fField('ملاحظات لجنة الفرز', note, nid), h('p', { class: 'a-hint' }, 'المجموع: ', sum, sug), h('div', { class: 'a-actions' }, submitBtn('احفظ المقابلة', 'check')));
+            const decide = st => YB.rpc('yb_strong_decide', { app_id: a.id, status: st }).then(x => {
+              if (!x.ok) return fail(x);
+              say(st === 'submitted' ? 'أُعيد الطلب إلى المراجعة.' : `القرار: ${SA_ADM[st]}. وصل الخبر إلى حساب المتقدّم.`); load('sa-open-' + a.id);
+            });
+            const decBtns = live ? h('div', { class: 'a-actions', 'data-sa-decide': a.id }, [['accepted', 'اقبل', 'check'], ['waitlist', 'قائمة الانتظار', 'clock'], ['declined', 'اعتذر بلطف', 'x'], ['submitted', 'أعد إلى المراجعة', 'repeat']]
+              .filter(z => z[0] !== a.status).map(z => btn(z[1], z[2], z[0] === a.suggested ? 'btn-primary' : 'btn-ghost', () => decide(z[0]), { 'data-fk': `sa-${z[0]}-${a.id}` }))) : null;
+            const gsid = uid('f');
+            const gsel = a.status === 'accepted' ? h('select', { id: gsid, class: 'a-select', 'data-fk': 'sa-group-' + a.id, onchange: e => {
+              const v = e.target.value;
+              YB.rpc('yb_strong_assign', { app_id: a.id, group_id: v || null }).then(x => { if (!x.ok) { fail(x); return load('sa-group-' + a.id); } say(v ? 'أُضيف إلى المجموعة.' : 'أُخرج من المجموعة.'); load('sa-group-' + a.id); });
+            } }, h('option', { value: '', text: '— بلا مجموعة —' }), groups.map(g => h('option', { value: g.id, selected: g.id === a.group_id, text: `${g.name} (${g.members}/10)` }))) : null;
+            return h('details', { class: 'a-plg-past a-sa', 'data-sapp': a.id, 'data-status': a.status, open: openSet.has(a.id), ontoggle: e => { if (e.target.open) openSet.add(a.id); else openSet.delete(a.id); } },
+              h('summary', { 'data-fk': 'sa-open-' + a.id }, h('span', { text: `${f.full_name} · ${f.age}` }), ' ', chip(SA_ADM[a.status] || a.status, SA_TONE[a.status]),
+                a.iv_total !== null && a.iv_total !== undefined ? chip(`${a.iv_total} / 20`, 'muted') : null),
+              infoList([['واتساب', f.whatsapp, 1], ['المنطقة', f.area], ['الدراسة', studyOf(f)], ['رقم ولي الأمر', f.guardian_phone, 1], ['الرياضة', ST_SPORT[f.sport_level]],
+                ['الألعاب المفضلة', f.games], ['ملاحظات صحية', f.health_note], ['أكثر المحاور جذباً', ST_AXIS[f.axis_pref]], ['الخبرات التطوعية', f.volunteering],
+                ['المهارة المطلوبة', f.skill_goal], ['البريد', a.email, 1]]),
+              live ? ivForm : null, decBtns, gsel ? fField('المجموعة', gsel, gsid) : null,
+              a.status === 'accepted' ? [h('p', { class: 'a-hint', text: a.pledge_signed_at ? (a.mentor_signed_at ? 'وقّع المشارك والموجّه الميثاق.' : 'وقّع المشارك الميثاق، وبقي توقيع الموجّه.') : 'لم يوقّع المشارك الميثاق بعد.' }),
+                strongCardTable(a.card, a.rating), cur.status === 'running' ? strongCardEditor(a, f2 => load(f2), fail) : null] : null);
+          };
+          const list = apps.filter(a => filter === 'all' || a.status === filter);
+          const accepted = apps.filter(a => a.status === 'accepted');
+          const fsel = h('select', { class: 'a-select', 'aria-label': 'اعرض الطلبات', 'data-fk': 'sa-filter', onchange: e => { filter = e.target.value; load('sa-filter'); } },
+            [['all', `الكل (${apps.length})`], ...Object.keys(SA_ADM).map(s => [s, `${SA_ADM[s]} (${count(s)})`])].map(([v, t]) => h('option', { value: v, selected: v === filter, text: t })));
+          body = [
+            h('ul', { class: 'a-tool-l', 'data-sdk-numbers': '' }, [['الطلبات', apps.length], ['بانتظار المقابلة أو القرار', count('submitted')], ['المقبولون', accepted.length],
+              ['قائمة الانتظار', count('waitlist')], ['المجموعات', groups.length], ['المقبولون بلا مجموعة', accepted.filter(a => !a.group_id).length]]
+              .map(([t, v]) => h('li', {}, h('span', { text: t }), h('b', { text: String(v) })))),
+            groupsBox,
+            h('div', { class: 'a-prog-s', 'data-sdk-apps': '' }, h('h4', { text: 'الطلبات والمقابلات' }),
+              h('p', { class: 'a-hint', text: 'دليل المقابلات السريعة (5 – 7 دقائق). قرار القبول (من 20 درجة): 20–15: قبول مباشر | 14–11: قائمة انتظار / قبول مشروط | أقل من 11: يُعتذر منه بلطف. الاقتراح لا يُلزم اللجنة.' }),
+              h('p', {}, h('a', { href: 'strong.html#y-interview', text: 'أسئلة المقابلة وما تراقبه لجنة الفرز' })),
+              fsel, list.length ? list.map(appRow) : h('p', { class: 'a-hint', text: 'لا طلبات هنا.' }),
+              accepted.length && cur.status === 'running' ? h('div', { class: 'a-actions' }, btn(`اطبع شهادات الإتمام (${accepted.length})`, 'award', 'btn-ghost',
+                () => printSheets(accepted.map(a => strongCert(a.form.full_name, cur.title, a.card)), 'certs'), { 'data-fk': 'sa-certs' })) : null)];
+        }
+        put(el, h('div', { class: 'a-bdgs-top' }, h('h3', { id: 'sdk-h' }, icon('star'), h('span', { text: 'المؤمن القوي' })), chip(cur ? PR_ROUND[cur.status] : 'لا دفعة جارية', cur ? (cur.status === 'running' ? 'ok' : 'brand') : 'muted')),
+          h('p', { class: 'a-lead', text: 'برنامج الشباب (17–22 عامًا، 12 أسبوعًا): افتح التسجيل وانشر الإعلان، ثم قيّم المقابلات من 20، وقرّر، ووزّع المقبولين على مجموعات من 8–10 لكل موجّه. الموجّه يكتب بطاقة القوة الأسبوعية.' }),
+          msg, progRoundBox('strong', cur, load, fail), body, progDoneBox('strong', d.done, load, fail));
+        el.hidden = false;
+        if (focus) focusIn(el, focus);
+      });
+    }
+    load();
+    return el;
+  }
+
+  // the admin: «إعداد القادة» (rounds, nominations and review, the weekly evaluation, attendance, the final result)
+  function leadersDesk() {
+    const el = h('section', { class: 'a-card a-adm a-tool-w a-prog', 'aria-labelledby': 'ldk-h', 'data-leaders-desk': '', hidden: true });
+    const openSet = new Set();
+    function load(focus) {
+      YB.rpc('yb_lead_admin', {}).then(r => {
+        if (!r.ok || !r.data) return;
+        const d = r.data, cur = d.round, cs = d.cands || [];
+        const msg = liveMsg(), fail = progFail(msg);
+        let body = null;
+        if (cur) {
+          const running = cur.status === 'running';
+          const acc = cs.filter(c => c.status === 'accepted'), passed = cs.filter(c => c.result === 'pass');
+          const weeks = Math.max(0, ...acc.map(c => Math.max(0, ...(c.attended || []), ...(c.evals || []).map(e => e.week))));
+          const attPct = acc.length && weeks ? Math.round(acc.reduce((n, c) => n + (c.attended || []).length, 0) / (acc.length * weeks) * 100) : null;
+          // the admin nominates by name (an outstanding member, a graduate of «المؤمن القوي»)
+          const nid = { n: uid('f'), t: uid('f'), m: uid('f'), r: uid('f') };
+          const nName = h('input', { id: nid.n, maxLength: 80, 'data-fk': 'la-name' }), nTeam = h('input', { id: nid.t, maxLength: 60, 'data-fk': 'la-team' });
+          const nMail = h('input', { id: nid.m, type: 'email', dir: 'ltr', autocomplete: 'off', 'data-fk': 'la-mail' });
+          const N = nomScores('la');
+          const why = h('textarea', { id: nid.r, class: 'a-note-in', rows: 2, maxLength: 400, 'data-fk': 'la-reason' });
+          const nomForm = cur.taking ? h('details', { class: 'a-plg-past' }, h('summary', { 'data-fk': 'la-open', text: 'رشّح بالاسم' }),
+            h('form', { class: 'a-form', 'aria-label': 'ترشيح بالاسم', onsubmit: e => {
+              e.preventDefault();
+              const v = N.read(), bad = badScore(v);
+              if (bad >= 0) return fail({ error: 'score_25' }, N.sc[bad]);
+              YB.rpc('yb_lead_nominate', { p: { full_name: nName.value, team_name: nTeam.value, email: nMail.value.trim(), c1: v[0], c2: v[1], c3: v[2], c4: v[3], reason: why.value } }).then(x => {
+                if (!x.ok) return fail(x, x.error === 'no_account' ? nMail : nName);
+                say('أُضيف المرشّح.'); load('la-open');
+              });
+            } }, fField('الاسم', nName, nid.n), fField('الفريق أو البرنامج (مثل: المؤمن القوي)', nTeam, nid.t), fField('بريد حسابه إن كان له حساب (ليتابع من حسابه)', nMail, nid.m),
+            N.nodes, fField('سبب الترشيح', why, nid.r), h('div', { class: 'a-actions' }, submitBtn('رشّح', 'send')))) : null;
+          const candRow = c => {
+            const n = c.nomination || {}, att = c.attended || [], ev = c.evals || [];
+            const rnid = uid('f'), rnote = h('input', { id: rnid, maxLength: 300, value: c.review_note || '', 'data-fk': 'lc-rnote-' + c.id });
+            const review = [fField('ملاحظة المراجعة (اختيارية)', rnote, rnid), h('div', { class: 'a-actions', 'data-lc-review': c.id },
+              [['accepted', 'اقبل في البرنامج', 'check'], ['declined', 'لا يُقبل', 'x'], ['nominated', 'أعد للمراجعة', 'repeat']].filter(z => z[0] !== c.status).map(z =>
+                btn(z[1], z[2], z[0] === 'accepted' ? 'btn-primary' : 'btn-ghost', () => YB.rpc('yb_lead_review', { id: c.id, status: z[0], note: rnote.value }).then(x => {
+                  if (!x.ok) return fail(x); say(`${LD_ST[z[0]]}.`); load('lc-open-' + c.id);
+                }), { 'data-fk': `lc-${z[0]}-${c.id}` })))];
+            let evalBox = null, attBox = null, finalBox = null;
+            if (running && c.status === 'accepted') {
+              const saved = {};
+              ev.forEach(e => { saved[e.week] = e; });
+              const W = weekScores(16, saved, LD_WEEK, 25, 'le-' + c.id);
+              evalBox = h('form', { class: 'a-form', 'aria-label': 'لقاء التقييم القيادي الأسبوعي', onsubmit: e => {
+                e.preventDefault();
+                const v = W.ins.map(x => num(latin(x.value))), bad = badScore(v);
+                if (bad >= 0) return fail({ error: 'score_25' }, W.ins[bad]);
+                YB.rpc('yb_lead_eval_save', { id: c.id, week: Number(W.wk.value), c1: v[0], c2: v[1], c3: v[2], c4: v[3], note: W.note.value }).then(x => {
+                  if (!x.ok) return fail(x, W.wk);
+                  say(`حُفظ تقييم الأسبوع ${W.wk.value}. المتوسط ${pts(x.data && x.data.avg)} من 100.`); load(`le-${c.id}-week`);
+                });
+              } }, h('h5', { text: 'لقاء التقييم القيادي الأسبوعي' }), h('div', { class: 'a-sa-g' }, fField('الأسبوع', W.wk, W.wid), LD_WEEK.map((q, i) => fField(`${q[1]} (25%)`, W.ins[i], W.ids[i]))),
+              fField('ملاحظة المشرف', W.note, W.nid), h('div', { class: 'a-actions' }, submitBtn('احفظ التقييم', 'check')));
+              attBox = h('div', { 'data-lc-att': c.id }, h('h5', { text: `الحضور: ${att.length} من 16 لقاءً (المستهدف 90%)` }),
+                h('div', { class: 'a-att', role: 'group', 'aria-label': 'حضور اللقاءات التدريبية' }, Array.from({ length: 16 }, (_, i) => {
+                  const on = att.includes(i + 1);
+                  return btn(String(i + 1), on ? 'check' : null, on ? 'btn-primary' : 'btn-ghost', () => YB.rpc('yb_lead_attend_set', { id: c.id, week: i + 1, present: !on }).then(x => {
+                    if (!x.ok) return fail(x); say(`${on ? 'أُلغي' : 'سُجّل'} حضور اللقاء ${i + 1}.`); load(`la-att-${c.id}-${i + 1}`);
+                  }), { 'aria-pressed': String(on), 'aria-label': `حضور اللقاء ${i + 1}`, 'data-fk': `la-att-${c.id}-${i + 1}` });
+                })));
+              const fid = { p: uid('f'), s: uid('f'), n: uid('f'), m: uid('f') };
+              const pOk = h('input', { type: 'checkbox', id: fid.p, checked: !!c.practical_ok, 'data-fk': 'lf-prac-' + c.id }), sOk = h('input', { type: 'checkbox', id: fid.s, checked: !!c.safety_ok, 'data-fk': 'lf-safe-' + c.id });
+              const pNote = h('input', { id: fid.n, maxLength: 300, value: c.practical_note || '', 'data-fk': 'lf-note-' + c.id, placeholder: 'مثال: قاد نشاطًا 40 دقيقة بانضباط' });
+              const medal = h('input', { type: 'checkbox', id: fid.m, checked: !!c.medal, 'data-fk': 'lf-medal-' + c.id });
+              finalBox = h('form', { class: 'a-form', 'aria-label': 'التقييم النهائي', onsubmit: e => {
+                e.preventDefault();
+                YB.rpc('yb_lead_final', { id: c.id, practical_ok: pOk.checked, safety_ok: sOk.checked, practical_note: pNote.value, medal: medal.checked }).then(x => {
+                  if (!x.ok) return fail(x);
+                  say(`النتيجة: ${pts(x.data.score)}% — ${x.data.result === 'pass' ? 'اجتاز' : 'لم يجتز بعد'}.`); load('lc-open-' + c.id);
+                });
+              } }, h('h5', { text: 'التقييم النهائي والتكريم' }), h('p', { class: 'a-hint', text: 'المستوى المقترح للاجتياز: 75% على الأقل، مع اجتياز التطبيق العملي والالتزام بضوابط السلامة.' }),
+              h('label', { class: 'a-check', for: fid.p }, pOk, h('span', { text: 'اجتاز الاختبار التطبيقي (قيادة نشاط 30 – 60 دقيقة)' })), fField('ملاحظة على التطبيق العملي', pNote, fid.n),
+              h('label', { class: 'a-check', for: fid.s }, sOk, h('span', { text: 'ملتزم بضوابط السلامة' })),
+              h('label', { class: 'a-check', for: fid.m }, medal, h('span', { text: 'يستحق وسام التميز القيادي (يُمنح لمن اجتاز فقط)' })), h('div', { class: 'a-actions' }, submitBtn('احسب النتيجة', 'award')));
+            }
+            return h('details', { class: 'a-plg-past a-sa', 'data-lcand': c.id, 'data-status': c.status, open: openSet.has(c.id), ontoggle: e => { if (e.target.open) openSet.add(c.id); else openSet.delete(c.id); } },
+              h('summary', { 'data-fk': 'lc-open-' + c.id }, h('span', { text: `${c.full_name} (${c.team_name})` }), ' ', chip(LD_ST[c.status] || c.status, LD_TONE[c.status]), chip(`الترشيح ${n.total} / 100`, 'muted'),
+                c.avg !== null && c.avg !== undefined ? chip(`المتوسط ${pts(c.avg)}`, 'muted') : null, c.result ? chip(c.result === 'pass' ? 'اجتاز' : 'لم يجتز', c.result === 'pass' ? 'ok' : 'warn') : null),
+              infoList([...LD_NOM.map(q => [q[1], `${n[q[0]]} / 25`]), ['سبب الترشيح', n.reason], ['رشّحه', n.by], ['البريد', c.email, 1], ['له حساب', c.has_account ? 'نعم: يتابع من حسابه' : 'لا']]),
+              review, ev.length ? leadEvalTable(ev) : null, evalBox, attBox, finalBox,
+              c.result === 'pass' ? h('div', { class: 'a-actions' }, btn(c.medal ? 'اطبع الشهادة والوسام' : 'اطبع الشهادة', 'award', 'btn-ghost', () => printSheets(leadCerts(c, cur.title), 'certs'), { 'data-fk': 'lc-cert-' + c.id })) : null,
+              h('div', { class: 'a-actions' }, armed(btn('احذف الترشيح', 'trash', 'btn-ghost', null, { 'data-fk': 'lc-del-' + c.id }), 'اضغط مرة أخرى للحذف', () =>
+                YB.rpc('yb_lead_remove', { id: c.id }).then(x => { if (!x.ok) return fail(x); say('حُذف الترشيح.'); load('ld-numbers'); }))));
+          };
+          body = [h('ul', { class: 'a-tool-l', 'data-ldk-numbers': '', tabindex: '-1', 'data-fk': 'ld-numbers' }, [['المرشحون للبرنامج', `${cs.filter(c => c.status !== 'withdrawn' && c.status !== 'declined').length} (المستهدف 12 – 15)`],
+            ['المقبولون في البرنامج', acc.length], ['المؤهلون في نهاية البرنامج', `${passed.length} (المستهدف 8 – 10)`], ['نسبة الحضور', attPct === null ? '—' : `${attPct}% (المستهدف 90 %)`]]
+            .map(([t, v]) => h('li', {}, h('span', { text: t }), h('b', { text: String(v) })))),
+          nomForm,
+          h('div', { class: 'a-prog-s', 'data-ldk-cands': '' }, h('h4', { text: 'المرشحون' }), cs.length ? cs.map(candRow) : h('p', { class: 'a-hint', text: 'لا ترشيحات بعد. يرشّح قادة الفرق أعضاءهم من حساباتهم.' }),
+            passed.length ? h('div', { class: 'a-actions' }, btn(`اطبع الشهادات (${passed.length})`, 'award', 'btn-ghost', () => printSheets(passed.flatMap(c => leadCerts(c, cur.title)), 'certs'), { 'data-fk': 'ld-certs' })) : null)];
+        }
+        put(el, h('div', { class: 'a-bdgs-top' }, h('h3', { id: 'ldk-h' }, icon('user-check'), h('span', { text: 'إعداد القادة — المرحلة الثانية' })), chip(cur ? PR_ROUND[cur.status] : 'لا دفعة جارية', cur ? (cur.status === 'running' ? 'ok' : 'brand') : 'muted')),
+          h('p', { class: 'a-lead', text: 'اختيار المتميزين ← تدريبهم ← إشراكهم في التطبيق العملي ← تقييم جاهزيتهم وتوظيف قدراتهم في مشاريع ينابيع القادمة.' }),
+          msg, progRoundBox('leaders', cur, load, fail), body, progDoneBox('leaders', d.done, load, fail));
+        el.hidden = false;
+        if (focus) focusIn(el, focus);
+      });
+    }
+    load();
+    return el;
+  }
+
   // «تقرير الأثر» (competition.txt: 25 - 30 January): the method's indicators against their targets, in lines to copy
   // for partners and sponsors. Totals only: no team is named, no child is named.
   function impactReportCard() {
@@ -2947,7 +3557,7 @@
     window.addEventListener('afterprint', off);
     window.print();
   }
-  // one certificate (A4 landscape): o = { kind, title, pre, name, line }
+  // one certificate (A4 landscape): o = { kind, title, pre, name, line, ayah (optional: the quote under the line) }
   function certNode(o) {
     return h('section', { class: 'a-cert', 'data-cert': o.kind },
       h('div', { class: 'a-cert-in' },
@@ -2956,7 +3566,7 @@
         h('p', { class: 'a-cert-pre', text: o.pre }),
         h('p', { class: 'a-cert-name', text: o.name }),
         h('p', { class: 'a-cert-line', text: o.line }),
-        h('p', { class: 'a-cert-ayah', text: CERT_AYAH }),
+        h('p', { class: 'a-cert-ayah', text: o.ayah || CERT_AYAH }),
         h('div', { class: 'a-cert-sign' }, h('span', { text: 'إدارة مشروع ينابيع' }), h('span', { text: 'الجهة الشريكة' })),
         h('p', { class: 'a-cert-date', text: 'حُرّرت في ' + todayAr() })));
   }
@@ -4293,6 +4903,14 @@
     if (n.kind === 'privacy_done') return 'ردّت إدارة المسابقة على طلبك بشأن بياناتك. افتح «الخصوصية» في أعلى حسابك.';
     if (n.kind === 'lead_review') return `كتب المشرف تقييمك القيادي لهذا الأسبوع: ${d.total ?? ''} من 100. افتح «دفتر القيادة والأثر».`;
     if (n.kind === 'appeal_new') return `تظلّم جديد من ${team} بانتظار البتّ. افتح «أدوات الإدارة».`;
+    if (n.kind === 'strong_decision') return ({ accepted: `مبارك! قُبلت في «${d.title || 'المؤمن القوي'}». وقّع ميثاق الالتزام في «برامج ينابيع» في حسابك.`,
+      waitlist: `أنت في قائمة الانتظار لـ«${d.title || 'المؤمن القوي'}». نخبرك حين يتغيّر شيء.`,
+      declined: 'شكرًا لتسجيلك في «المؤمن القوي». نعتذر هذه المرة بكل محبة، ونرحّب بك في الدفعة القادمة.' })[d.status] || 'تغيّرت حالة طلبك في «المؤمن القوي».';
+    if (n.kind === 'strong_group') return `صرت في «${d.group || ''}» في برنامج «المؤمن القوي». تجد موجّهك وبطاقة قوتك في «برامج ينابيع».`;
+    if (n.kind === 'strong_mentor') return `صرت موجّه «${d.group || ''}» في «${d.title || 'المؤمن القوي'}». تجد مجموعتك وبطاقات القوة في «برامج ينابيع».`;
+    if (n.kind === 'lead_nominated') return `رُشّحت لـ«${d.title || 'إعداد القادة'}»: المرحلة الثانية، تأهيل قادة الفرق والمتميزين. تابع ترشيحك في «برامج ينابيع».`;
+    if (n.kind === 'lead_cand_review') return d.status === 'accepted' ? 'قُبل ترشيحك لبرنامج «إعداد القادة». تابع تقييماتك وحضورك في «برامج ينابيع».' : 'لم يُقبل ترشيحك لبرنامج «إعداد القادة» هذه المرة.';
+    if (n.kind === 'lead_result') return d.result === 'pass' ? 'مبارك! اجتزت برنامج «إعداد القادة». شهادتك في «برامج ينابيع».' : 'انتهى تقييمك في «إعداد القادة». افتح «برامج ينابيع» لترى نتيجتك.';
     if (n.kind === 'appeal_decided') return `بُتّ في تظلّم ${team}: ${d.accepted ? 'قُبل' : 'رُفض'}. اقرأ سبب القرار في «المباريات والمواعيد».`;
     return 'إشعار جديد.';
   }
@@ -6536,7 +7154,7 @@
       h('p', { class: 'a-lead', text: 'اكتب رقم الطلب ورقم هاتف القائد، فيصبح الفريق تحت حسابك: تدير الأعضاء وتصلك التنبيهات.' }), cform);
     const createCard = h('section', { class: 'a-card' }, h('h3', {}, icon('users'), h('span', { text: 'أنشئ فريقك' })),
       h('p', { class: 'a-lead', text: 'ليس لديك فريق بعد. اكتب اسم الفريق والحي، وبعدها تضيف الأعضاء وتحصل على رمز الانضمام.' }), form);
-    put(body, ...(qref ? [claimCard, createCard] : [createCard, claimCard]), mySeasonsCard());
+    put(body, ...(qref ? [claimCard, createCard] : [createCard, claimCard]), mySeasonsCard(), programmesCard(), strongMentorCard());
   }
 
   function drawLeader(focus) {
@@ -6570,7 +7188,7 @@
     L.sum = leadSummaryCard(() => { const mn = L.members.filter(m => isMinor(m.age)); return { team: L.team.team_name, status: STATUS[L.team.status] || L.team.status, members: L.members.length, minors: mn.length,
       got: mn.filter(m => m.consent_status === 'received').length, accepted: L.init.accepted || 0, tasks: L.lw.done(), follow: L.mf.counts || null }; });
     dashLayout([
-      { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [L.hero, (L.boxes.mday = matchDayCard(t.team_id, t.team_name, 'leader')), (L.boxes.next = nextCard(leaderNext())), adSlotCard(), feedbackCard(), mySeasonsCard(), linkRequestsCard('llr', false), leaderTiles(t), myHonoursCard(), L.boxes.top, L.boxes.check, L.staff, L.run, L.opp, matchStaffCard(t.team_id), L.chs, L.hft, awardsCard(t.team_id), L.badges, L.cal, scoresCard(), L.pulse, announceFeed()] },
+      { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [L.hero, (L.boxes.mday = matchDayCard(t.team_id, t.team_name, 'leader')), (L.boxes.next = nextCard(leaderNext())), adSlotCard(), feedbackCard(), mySeasonsCard(), programmesCard(), strongMentorCard(), leadNominateCard(), linkRequestsCard('llr', false), leaderTiles(t), myHonoursCard(), L.boxes.top, L.boxes.check, L.staff, L.run, L.opp, matchStaffCard(t.team_id), L.chs, L.hft, awardsCard(t.team_id), L.badges, L.cal, scoresCard(), L.pulse, announceFeed()] },
       feedGroup(),
       albumsGroup({ canCreate: true, teamId: t.team_id }),
       { key: 'matches', label: 'المباريات والمواعيد', icon: 'trophy', one: true, nodes: [L.dates, L.sched.node, L.boxes.marks, placesCard(), appealCard(t.team_id)] },
@@ -6938,7 +7556,7 @@
     const row = (Array.isArray(r.data) ? r.data : []).find(x => x.my_role === 'member');
     if (!row) {
       put(sh.body, h('section', { class: 'a-card' }, h('h3', {}, icon('users'), h('span', { text: 'انضم إلى فريقك' })),
-        h('p', { class: 'a-lead', text: 'اطلب من قائد فريقك رمز الفريق، ثم اكتبه هنا مع اسمك كما كتبه في قائمة الفريق.' }), joinForm('member')), seekCard('seek'), mySeasonsCard());
+        h('p', { class: 'a-lead', text: 'اطلب من قائد فريقك رمز الفريق، ثم اكتبه هنا مع اسمك كما كتبه في قائمة الفريق.' }), joinForm('member')), seekCard('seek'), mySeasonsCard(), programmesCard(), strongMentorCard());
       return;
     }
     const ro = await read('my_roster', { select: 'member_id,team_id,full_name,is_leader,joined,is_me,consent_status', filter: { team_id: 'eq.' + row.team_id }, order: 'full_name.asc' });
@@ -6965,7 +7583,7 @@
       row.status === 'approved' ? teamSubsView(row.team_id, row.team_name) : null,
       box.node];
     dashLayout([
-      { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [mHero, mday, nextCard(memberNext(row, ro.ok ? me : null)), adSlotCard(), feedbackCard(), mySeasonsCard(), ...(() => { const sc = startCard(); return [sc, myWeekCard(() => !sc.hidden)]; })(), memberTiles(row), mv[2], mStaff, mRun, mOpp, matchStaffCard(row.team_id), mChs, mHft, awardsCard(row.team_id), mBadges, mCal, mv[1], mPulse, mv[0], mv[4]] },
+      { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [mHero, mday, nextCard(memberNext(row, ro.ok ? me : null)), adSlotCard(), feedbackCard(), mySeasonsCard(), programmesCard(), strongMentorCard(), ...(() => { const sc = startCard(); return [sc, myWeekCard(() => !sc.hidden)]; })(), memberTiles(row), mv[2], mStaff, mRun, mOpp, matchStaffCard(row.team_id), mChs, mHft, awardsCard(row.team_id), mBadges, mCal, mv[1], mPulse, mv[0], mv[4]] },
       { key: 'journey', label: 'رحلتي', icon: 'route', nodes: [themeCard(), journeyCard(), pledgeCard(), deedCard(), surahCard(), myMilestonesCard(), myHonoursCard(), attendMineCard(), teamBoardCard(row.team_id), raceCard(row.team_id), mPoints, honorsCard(), certCard(false), toolsCard(false)] },
       feedGroup(),
       albumsGroup({}),
@@ -6997,7 +7615,7 @@
     const pExtra = k0 ? [staffCard(k0.team_id), runCard(k0.team_id, k0.team_name), oppCard(k0.team_id, k0.team_name), chessCard(k0.team_id, k0.team_name), hifzTeamCard(k0.team_id), badgesCard({ teamId: k0.team_id, teamName: k0.team_name, status: k0.team_status }),
       calCard({ teamId: k0.team_id, teamName: k0.team_name, teamStatus: k0.team_status })] : [];
     const pPulse = pulseCard(), pPoints = pointsCard();
-    const home = [pHero, linkWaitCard(), mday, nextCard(parentNext(kids)), adSlotCard(), parentTiles(kids), feedbackCard(), mySeasonsCard(), kids.length ? themeCard() : null, kids.length ? surveyCard() : null, kids.length ? childJourneyCard() : null, kids.length ? parentWeekCard() : null, kids.length ? myHonoursCard() : null, kids.length ? attendMineCard() : null, kids.length ? matchStaffCard(kids[0].team_id) : null, kids.length ? awardsCard(kids[0].team_id) : null, kids.length ? raceCard(kids[0].team_id) : null, ...pExtra, scoresCard(), pPulse, announceFeed()];
+    const home = [pHero, linkWaitCard(), mday, nextCard(parentNext(kids)), adSlotCard(), parentTiles(kids), feedbackCard(), mySeasonsCard(), programmesCard({ noApply: true }), strongMentorCard(), kids.length ? themeCard() : null, kids.length ? surveyCard() : null, kids.length ? childJourneyCard() : null, kids.length ? parentWeekCard() : null, kids.length ? myHonoursCard() : null, kids.length ? attendMineCard() : null, kids.length ? matchStaffCard(kids[0].team_id) : null, kids.length ? awardsCard(kids[0].team_id) : null, kids.length ? raceCard(kids[0].team_id) : null, ...pExtra, scoresCard(), pPulse, announceFeed()];
     const nodes = home, games = [];
     const boxes = [];
     if (!kids.length) nodes.push(h('p', { class: 'a-empty a-card', text: 'لم تربط أي ابن أو ابنة بعد. اكتب رمز الفريق واسم الطفل أدناه.' }));

@@ -662,6 +662,253 @@ class Fake {
         good: a.map(x => x.good).filter(Boolean).sort(), better: a.map(x => x.better).filter(Boolean).sort() }; }));
     return err(404, 'PGRST202', 'Could not find the function public.' + name);
   }
+  // migration 0034: «المؤمن القوي» and «إعداد القادة». Off unless a test sets c34. One active round per programme.
+  c34init() {
+    if (this.s34) return;
+    this.s34 = { rounds: [], apps: [], groups: [], cards: [], cands: [], evals: [] };
+  }
+  c34rpc(name, body, c) {
+    if (!this.c34) return err(404, 'PGRST202', 'Could not find the function public.' + name);
+    this.c34init();
+    const ok = d => ({ status: 200, body: d }), no = e => ok({ ok: false, error: e }), raise = () => err(403, '42501', 'permission_denied');
+    const S = this.s34, me = c.uid, admin = c.role === 'admin', today = new Date().toISOString().slice(0, 10);
+    const active = k => S.rounds.find(r => r.kind === k && r.status !== 'done');
+    const taking = r => !!r && r.status === 'open' && (!r.apply_until || today <= r.apply_until);
+    const rj = r => r ? { id: r.id, kind: r.kind, title: r.title, status: r.status, apply_until: r.apply_until, starts_on: r.starts_on, taking: taking(r), created_at: r.created_at, done_at: r.done_at } : null;
+    const prof = id => this.profiles.find(p => p.id === id) || {};
+    const sum4 = (x, k) => x[k + '1'] + x[k + '2'] + x[k + '3'] + x[k + '4'];
+    const cardOf = a => { const w = S.cards.filter(x => x.app_id === a.id).sort((x, y) => x.week - y.week).map(x => ({ week: x.week, s1: x.s1, s2: x.s2, s3: x.s3, s4: x.s4, total: sum4(x, 's'), note: x.note }));
+      const t = k => w.reduce((n, x) => n + x[k], 0);
+      return { weeks: w, sums: { s1: t('s1'), s2: t('s2'), s3: t('s3'), s4: t('s4'), total: t('total'), weeks: w.length } }; };
+    const grp = id => S.groups.find(g => g.id === id);
+    const ivTotal = a => (a.i1 == null ? null : a.i1 + a.i2 + a.i3 + a.i4);
+    const suggest = t => (t == null ? null : t >= 15 ? 'accepted' : t >= 11 ? 'waitlist' : 'declined');
+    const avg = cid => { const e = S.evals.filter(x => x.cand_id === cid); return e.length ? Math.round(e.reduce((n, x) => n + sum4(x, 'c'), 0) / e.length * 100) / 100 : null; };
+    const lj = (x, wide) => Object.assign({ id: x.id, full_name: x.full_name, team_name: x.team_name, has_account: !!x.user_id,
+      nomination: { c1: x.c1, c2: x.c2, c3: x.c3, c4: x.c4, total: sum4(x, 'c'), reason: x.reason, by: prof(x.nominated_by).full_name },
+      status: x.status, review_note: x.review_note, attended: [...x.attended].sort((a, b) => a - b),
+      evals: S.evals.filter(e => e.cand_id === x.id).sort((a, b) => a.week - b.week).map(e => ({ week: e.week, c1: e.c1, c2: e.c2, c3: e.c3, c4: e.c4, total: sum4(e, 'c'), note: e.note })),
+      avg: avg(x.id), practical_ok: x.practical_ok, practical_note: x.practical_note, safety_ok: x.safety_ok, score: x.score, result: x.result, medal: x.medal, final_at: x.final_at, created_at: x.created_at },
+    wide ? { email: x.user_id ? prof(x.user_id).email : null } : {});
+    const isMentor = () => S.groups.some(g => g.mentor_id === me && S.rounds.some(r => r.id === g.round_id && r.status !== 'done'));
+    if (name === 'yb_strong_mine') {
+      const r = active('strong');
+      const a = S.apps.filter(x => x.user_id === me).sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)))[0];
+      const ar = a && S.rounds.find(x => x.id === a.round_id), g = a && grp(a.group_id);
+      return ok({ round: rj(r), mentor: isMentor(), app: a ? { id: a.id, round: rj(ar), status: a.status, form: a.form, created_at: a.created_at, updated_at: a.updated_at,
+        group: g ? { name: g.name, mentor: g.mentor_id ? prof(g.mentor_id).full_name : null } : null, pledge_signed_at: a.pledge_signed_at, mentor_signed_at: a.mentor_signed_at,
+        rating: a.rating, card: cardOf(a) } : null });
+    }
+    if (name === 'yb_strong_apply') {
+      const r = active('strong'), p = body.p || {};
+      if (!taking(r)) return no('applications_closed');
+      const old = S.apps.find(x => x.round_id === r.id && x.user_id === me);
+      if (old && old.status !== 'submitted') return no('already_decided');
+      if (String(p.full_name || '').trim().split(/\s+/).length < 3) return no('name_three');
+      if (!(p.age >= 17 && p.age <= 22)) return no('age_range');
+      if (!/^\+?[0-9][0-9 -]{5,18}[0-9]$/.test(p.whatsapp || '')) return no('bad_phone');
+      if (p.level === 'school' && !p.guardian_phone) return no('guardian_phone');
+      if (p.pledge !== true) return no('pledge_needed');
+      const form = { full_name: p.full_name, age: p.age, whatsapp: p.whatsapp, area: p.area, guardian_phone: p.guardian_phone || null, level: p.level, grade: p.grade || null, major: p.major || null,
+        school: p.school, sport_level: p.sport_level, games: p.games || null, health_note: p.health_note || null, axis_pref: p.axis_pref, volunteering: p.volunteering || null, skill_goal: p.skill_goal, pledge: true };
+      if (old) { old.form = form; old.updated_at = this.now(); return ok({ ok: true, edited: true }); }
+      S.apps.push({ id: this.uid(), round_id: r.id, user_id: me, status: 'submitted', form, i1: null, i2: null, i3: null, i4: null, interview_note: null, interviewed_at: null, group_id: null,
+        pledge_signed_at: null, mentor_signed_at: null, rating: null, created_at: this.now(), updated_at: this.now() });
+      return ok({ ok: true, edited: false });
+    }
+    if (name === 'yb_strong_withdraw') {
+      const a = S.apps.find(x => x.user_id === me && ['submitted', 'waitlist', 'accepted'].includes(x.status) && S.rounds.some(r => r.id === x.round_id && r.status !== 'done'));
+      if (!a) return no('not_found');
+      a.status = 'withdrawn'; a.group_id = null; return ok({ ok: true });
+    }
+    if (name === 'yb_strong_pledge_sign') {
+      const a = S.apps.find(x => x.user_id === me && x.status === 'accepted' && S.rounds.some(r => r.id === x.round_id && r.status !== 'done'));
+      if (!a) return no('not_accepted');
+      a.pledge_signed_at = a.pledge_signed_at || this.now(); return ok({ ok: true });
+    }
+    if (name === 'yb_strong_mentor') {
+      return ok(S.groups.filter(g => g.mentor_id === me).map(g => { const r = S.rounds.find(x => x.id === g.round_id);
+        return { id: g.id, name: g.name, round: r.title, round_status: r.status, members: S.apps.filter(a => a.group_id === g.id && a.status === 'accepted').map(a => ({ id: a.id, full_name: a.form.full_name,
+          age: a.form.age, level: a.form.level, grade: a.form.grade, major: a.form.major, school: a.form.school, whatsapp: a.form.whatsapp, guardian_phone: a.form.guardian_phone,
+          health_note: a.form.health_note, pledge_signed_at: a.pledge_signed_at, mentor_signed_at: a.mentor_signed_at, rating: a.rating, card: cardOf(a) })) }; }));
+    }
+    const mentorOf = a => { const g = a && grp(a.group_id); return !!g && g.mentor_id === me; };
+    if (name === 'yb_strong_card_save' || name === 'yb_strong_mentor_sign' || name === 'yb_strong_rating') {
+      const a = S.apps.find(x => x.id === body.app_id);
+      if (!a) return no('not_found');
+      if (!(admin || mentorOf(a))) return raise();
+      if (a.status !== 'accepted') return no('not_accepted');
+      const r = S.rounds.find(x => x.id === a.round_id);
+      if (name === 'yb_strong_mentor_sign') { if (!a.pledge_signed_at) return no('participant_first'); a.mentor_signed_at = a.mentor_signed_at || this.now(); return ok({ ok: true }); }
+      if (name === 'yb_strong_rating') { a.rating = String(body.rating || '').trim() || null; return ok({ ok: true }); }
+      if (r.status !== 'running') return no('not_running');
+      if (!(body.week >= 1 && body.week <= 12) || ['s1', 's2', 's3', 's4'].some(k => !(body[k] >= 0 && body[k] <= 5))) return no('invalid_data');
+      S.cards = S.cards.filter(x => !(x.app_id === a.id && x.week === body.week));
+      S.cards.push({ app_id: a.id, week: body.week, s1: body.s1, s2: body.s2, s3: body.s3, s4: body.s4, note: String(body.note || '').trim() || null });
+      return ok({ ok: true, total: body.s1 + body.s2 + body.s3 + body.s4 });
+    }
+    if (name === 'yb_lead_mine') {
+      const x = S.cands.filter(y => y.user_id === me && y.status !== 'withdrawn').sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+      return ok(x ? Object.assign(lj(x, false), { round: rj(S.rounds.find(r => r.id === x.round_id)) }) : null);
+    }
+    if (name === 'yb_lead_noms_mine') {
+      const r = active('leaders');
+      return ok({ round: rj(r), members: this.members.filter(m => !m.is_leader && this.teams.some(t => t.id === m.team_id && t.leader_id === me && t.status === 'approved'))
+        .map(m => ({ id: m.id, full_name: m.full_name, team: this.teams.find(t => t.id === m.team_id).name })),
+      mine: r ? S.cands.filter(x => x.round_id === r.id && x.nominated_by === me).map(x => ({ id: x.id, full_name: x.full_name, team_name: x.team_name, status: x.status, total: sum4(x, 'c') })) : [] });
+    }
+    if (name === 'yb_lead_nominate') {
+      const r = active('leaders'), p = body.p || {};
+      if (!taking(r)) return no('applications_closed');
+      if (['c1', 'c2', 'c3', 'c4'].some(k => !(Number.isInteger(p[k]) && p[k] >= 0 && p[k] <= 25))) return no('invalid_data');
+      let full, team, uid = null;
+      if (p.member_id) {
+        const m = this.members.find(x => x.id === p.member_id && !x.is_leader), t = m && this.teams.find(y => y.id === m.team_id && y.leader_id === me && y.status === 'approved');
+        if (!t) return raise();
+        full = m.full_name; team = t.name; uid = m.user_id;
+      } else {
+        if (!admin) return raise();
+        full = String(p.full_name || '').trim(); team = String(p.team_name || '').trim();
+        if (full.length < 3 || team.length < 2) return no('invalid_data');
+        if (p.email) { const u = this.profileByEmail(String(p.email).trim().toLowerCase()); if (!u) return no('no_account'); uid = u.id; }
+      }
+      if (S.cands.some(x => x.round_id === r.id && x.full_name === full && x.team_name === team)) return no('duplicate');
+      const x = { id: this.uid(), round_id: r.id, user_id: uid, full_name: full, team_name: team, c1: p.c1, c2: p.c2, c3: p.c3, c4: p.c4, reason: String(p.reason || '').trim() || null,
+        nominated_by: me, status: 'nominated', review_note: null, attended: [], practical_ok: null, practical_note: null, safety_ok: null, score: null, result: null, medal: false, final_at: null, created_at: this.now() };
+      S.cands.push(x);
+      if (uid) this.notify([uid], 'lead_nominated', { title: r.title });
+      return ok({ ok: true, id: x.id });
+    }
+    if (name === 'yb_lead_remove') {
+      const x = S.cands.find(y => y.id === body.id);
+      if (!x) return no('not_found');
+      if (!(admin || (x.nominated_by === me && x.status === 'nominated'))) return raise();
+      S.cands = S.cands.filter(y => y !== x); S.evals = S.evals.filter(e => e.cand_id !== x.id);
+      return ok({ ok: true });
+    }
+    if (!admin) return raise();
+    if (name === 'yb_prog_round_save') {
+      const p = body.p || {}, k = p.kind, t = String(p.title || '').trim();
+      if (!['strong', 'leaders'].includes(k) || t.length < 3) return no('invalid_data');
+      let r = active(k);
+      if (r) Object.assign(r, { title: t, apply_until: p.apply_until || null, starts_on: p.starts_on || null });
+      else { r = { id: this.uid(), kind: k, title: t, status: 'open', apply_until: p.apply_until || null, starts_on: p.starts_on || null, created_at: this.now(), done_at: null }; S.rounds.push(r); }
+      return ok({ ok: true, round: rj(r) });
+    }
+    if (name === 'yb_prog_round_status') {
+      const r = active(body.kind);
+      if (!r) return no('no_round');
+      const legal = { open: ['closed'], closed: ['open', 'running'], running: ['done'] }[r.status] || [];
+      if (!legal.includes(body.status)) return no('bad_step');
+      r.status = body.status; if (r.status === 'done') r.done_at = this.now();
+      return ok({ ok: true });
+    }
+    if (name === 'yb_prog_round_delete') {
+      const r = S.rounds.find(x => x.id === body.id);
+      if (!r) return no('not_found');
+      if (r.status !== 'done') return no('round_running');
+      if (String(body.confirm || '').trim() !== r.title) return no('confirm_mismatch');
+      S.rounds = S.rounds.filter(x => x !== r);
+      const apps = new Set(S.apps.filter(a => a.round_id === r.id).map(a => a.id)), cands = new Set(S.cands.filter(x => x.round_id === r.id).map(x => x.id));
+      S.apps = S.apps.filter(a => !apps.has(a.id)); S.cards = S.cards.filter(x => !apps.has(x.app_id)); S.groups = S.groups.filter(g => g.round_id !== r.id);
+      S.cands = S.cands.filter(x => !cands.has(x.id)); S.evals = S.evals.filter(e => !cands.has(e.cand_id));
+      return ok({ ok: true });
+    }
+    if (name === 'yb_strong_admin') {
+      const r = active('strong');
+      return ok({ round: rj(r), done: S.rounds.filter(x => x.kind === 'strong' && x.status === 'done').map(x => Object.assign(rj(x), { apps: S.apps.filter(a => a.round_id === x.id).length })),
+        groups: r ? S.groups.filter(g => g.round_id === r.id).map(g => ({ id: g.id, name: g.name, mentor_id: g.mentor_id, mentor: g.mentor_id ? prof(g.mentor_id).full_name : null,
+          mentor_email: g.mentor_id ? prof(g.mentor_id).email : null, members: S.apps.filter(a => a.group_id === g.id && a.status === 'accepted').length })) : [],
+        apps: r ? S.apps.filter(a => a.round_id === r.id).map(a => ({ id: a.id, status: a.status, form: a.form, email: prof(a.user_id).email, i1: a.i1, i2: a.i2, i3: a.i3, i4: a.i4,
+          iv_total: ivTotal(a), suggested: suggest(ivTotal(a)), interview_note: a.interview_note, interviewed_at: a.interviewed_at, group_id: a.group_id, pledge_signed_at: a.pledge_signed_at,
+          mentor_signed_at: a.mentor_signed_at, rating: a.rating, card: cardOf(a), created_at: a.created_at })) : [] });
+    }
+    if (name === 'yb_strong_interview') {
+      const a = S.apps.find(x => x.id === body.app_id);
+      if (!a) return no('not_found');
+      if (['i1', 'i2', 'i3', 'i4'].some(k => !(body[k] >= 0 && body[k] <= 5))) return no('invalid_data');
+      Object.assign(a, { i1: body.i1, i2: body.i2, i3: body.i3, i4: body.i4, interview_note: String(body.note || '').trim() || null, interviewed_at: this.now() });
+      return ok({ ok: true, total: ivTotal(a), suggested: suggest(ivTotal(a)) });
+    }
+    if (name === 'yb_strong_decide') {
+      const a = S.apps.find(x => x.id === body.app_id && x.status !== 'withdrawn');
+      if (!['submitted', 'accepted', 'waitlist', 'declined'].includes(body.status)) return no('invalid_data');
+      if (!a) return no('not_found');
+      a.status = body.status; if (a.status !== 'accepted') a.group_id = null;
+      if (a.status !== 'submitted') this.notify([a.user_id], 'strong_decision', { status: a.status, title: S.rounds.find(r => r.id === a.round_id).title });
+      return ok({ ok: true });
+    }
+    if (name === 'yb_strong_group_save') {
+      const r = active('strong'), p = body.p || {}, nm = String(p.name || '').trim();
+      if (!r) return no('no_round');
+      if (nm.length < 2) return no('invalid_data');
+      let mid = null;
+      if (String(p.mentor_email || '').trim()) { const u = this.profileByEmail(String(p.mentor_email).trim().toLowerCase()); if (!u) return no('no_account'); mid = u.id; }
+      if (S.groups.some(g => g.round_id === r.id && g.name === nm && g.id !== p.id)) return no('duplicate');
+      let g = S.groups.find(x => x.id === p.id);
+      if (g) Object.assign(g, { name: nm, mentor_id: mid }); else { g = { id: this.uid(), round_id: r.id, name: nm, mentor_id: mid }; S.groups.push(g); }
+      if (mid) this.notify([mid], 'strong_mentor', { group: nm, title: r.title });
+      return ok({ ok: true, id: g.id });
+    }
+    if (name === 'yb_strong_group_remove') {
+      const g = S.groups.find(x => x.id === body.id);
+      if (!g) return no('not_found');
+      S.apps.forEach(a => { if (a.group_id === g.id) a.group_id = null; }); S.groups = S.groups.filter(x => x !== g);
+      return ok({ ok: true });
+    }
+    if (name === 'yb_strong_assign') {
+      const a = S.apps.find(x => x.id === body.app_id);
+      if (!a) return no('not_found');
+      if (a.status !== 'accepted') return no('not_accepted');
+      if (body.group_id) {
+        const g = grp(body.group_id);
+        if (!g) return no('not_found');
+        if (S.apps.filter(x => x.group_id === g.id && x.status === 'accepted' && x.id !== a.id).length >= 10) return no('group_full');
+        a.group_id = g.id; this.notify([a.user_id], 'strong_group', { group: g.name });
+      } else a.group_id = null;
+      return ok({ ok: true });
+    }
+    if (name === 'yb_lead_admin') {
+      const r = active('leaders');
+      return ok({ round: rj(r), done: S.rounds.filter(x => x.kind === 'leaders' && x.status === 'done').map(x => Object.assign(rj(x), { passed: S.cands.filter(y => y.round_id === x.id && y.result === 'pass').length,
+        ready: S.cands.filter(y => y.round_id === x.id && y.result === 'pass').map(y => ({ full_name: y.full_name, team_name: y.team_name, medal: y.medal })) })),
+      cands: r ? S.cands.filter(x => x.round_id === r.id).map(x => lj(x, true)) : [] });
+    }
+    const cand = S.cands.find(x => x.id === body.id);
+    if (/^yb_lead_(review|eval_save|attend_set|final)$/.test(name) && !cand) return no('not_found');
+    const crun = () => S.rounds.some(r => r.id === cand.round_id && r.status === 'running');
+    if (name === 'yb_lead_review') {
+      if (!['nominated', 'accepted', 'declined'].includes(body.status)) return no('invalid_data');
+      cand.status = body.status; cand.review_note = String(body.note || '').trim() || null;
+      if (cand.user_id && body.status !== 'nominated') this.notify([cand.user_id], 'lead_cand_review', { status: body.status });
+      return ok({ ok: true });
+    }
+    if (name === 'yb_lead_eval_save') {
+      if (cand.status !== 'accepted') return no('not_accepted');
+      if (!crun()) return no('not_running');
+      if (!(body.week >= 1 && body.week <= 16) || ['c1', 'c2', 'c3', 'c4'].some(k => !(body[k] >= 0 && body[k] <= 25))) return no('invalid_data');
+      S.evals = S.evals.filter(e => !(e.cand_id === cand.id && e.week === body.week));
+      S.evals.push({ cand_id: cand.id, week: body.week, c1: body.c1, c2: body.c2, c3: body.c3, c4: body.c4, note: String(body.note || '').trim() || null });
+      return ok({ ok: true, avg: avg(cand.id) });
+    }
+    if (name === 'yb_lead_attend_set') {
+      if (cand.status !== 'accepted') return no('not_accepted');
+      if (!crun()) return no('not_running');
+      cand.attended = cand.attended.filter(w => w !== body.week).concat(body.present ? [body.week] : []);
+      return ok({ ok: true, attended: cand.attended.length });
+    }
+    if (name === 'yb_lead_final') {
+      if (cand.status !== 'accepted') return no('not_accepted');
+      if (!crun()) return no('not_running');
+      const sc = avg(cand.id);
+      if (sc === null) return no('no_evals');
+      const res = sc >= 75 && body.practical_ok && body.safety_ok ? 'pass' : 'fail';
+      Object.assign(cand, { practical_ok: !!body.practical_ok, safety_ok: !!body.safety_ok, practical_note: String(body.practical_note || '').trim() || null, score: sc, result: res, medal: res === 'pass' && !!body.medal, final_at: this.now() });
+      if (cand.user_id) this.notify([cand.user_id], 'lead_result', { result: res });
+      return ok({ ok: true, score: sc, result: res });
+    }
+    return err(404, 'PGRST202', 'Could not find the function public.' + name);
+  }
   // migration 0033: seasons. Off unless a test sets c33. One current season; closing writes the archive and one history
   // line per account; between seasons the admin clears the season files, then starts the next (which clears the teams).
   c33init() {
@@ -882,6 +1129,7 @@ class Fake {
     if (/^yb_(team_links_set|place_save|place_hide|album_\w+|albums_list|library_save|library_remove)$/.test(name)) return this.c27rpc(name, body || {}, c);
     if (/^yb_feedback_(mine|save|open|close|board)$/.test(name)) return this.c32rpc(name, body || {}, c);
     if (/^yb_(my_seasons|season_admin|season_files|season_close|season_start|season_edit)$/.test(name)) return this.c33rpc(name, body || {}, c);
+    if (/^yb_(strong|lead|prog_round)_\w+$/.test(name)) return this.c34rpc(name, body || {}, c);
     const admin = c.role === 'admin';
     const SIG = { publish_state: ['state', 'prev'], yb_seek_adults: [], yb_seek_adult_confirm: ['target', 'ok'], yb_seek_me: [], yb_seek_save: ['p'], yb_seek_stop: [], yb_seek_guardian: ['code'], yb_guardian_seekers: [], yb_seek_guardian_revoke: ['seeker'], yb_seek_pool: [],
       yb_invite_send: ['seeker'], yb_invite_cancel: ['id'], yb_invite_answer: ['id', 'accept'], yb_set_transfers: ['allow'], yb_seek_stats: [],
@@ -3149,7 +3397,7 @@ let memberEmail = 'sara@t.test', parentEmail = 'parent@t.test';
   check('member sees own consent status (received: set by the admin)', /استُلمت موافقة ولي الأمر/.test(mt));
   check('no admin / leader controls on the member screen', !(await M.locator('input[role=switch], form.a-add, button[data-fk=submit], .a-tabs-4').count()));
   const reqs = world.log.filter(l => l.who === world.profileByEmail(memberEmail).id).map(l => l.path.replace('/rest/v1/', ''));
-  check('member screen reads only my_team, my_roster, tournament_state and the own profile (never teams, team_members, profiles list)', reqs.every(r => /^(rpc\/(my_team|join_team|yb_attend_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_journey_me|yb_team_board|yb_my_pledges|yb_week_race|yb_mark_read|yb_my_scores|yb_my_prefs|yb_feed|yb_seek_me|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live|yb_feedback_mine|yb_my_seasons)|my_roster|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(reqs)].join());
+  check('member screen reads only my_team, my_roster, tournament_state and the own profile (never teams, team_members, profiles list)', reqs.every(r => /^(rpc\/(my_team|join_team|yb_attend_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_journey_me|yb_team_board|yb_my_pledges|yb_week_race|yb_mark_read|yb_my_scores|yb_my_prefs|yb_feed|yb_seek_me|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live|yb_feedback_mine|yb_my_seasons|yb_strong_mine|yb_lead_mine)|my_roster|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(reqs)].join());
   const tour = await M.locator('.a-sched').innerText();
   check('schedule card shows the empty state before the tournament is published', /لم تُنشر بيانات البطولة بعد/.test(tour));
   // second account tries the same name
@@ -3204,7 +3452,7 @@ let memberEmail = 'sara@t.test', parentEmail = 'parent@t.test';
   const chips = await P.locator('.a-child .a-consent .a-chip').allInnerTexts();
   check('two children: one «استُلمت», one «لم تُستلم بعد»; ONE schedule card for the shared team', chips.some(c => /^استُلمت/.test(c)) && chips.some(c => /لم تُستلم/.test(c)) && (await P.locator('.a-sched').count()) === 1);
   const preqs = world.log.filter(l => l.who === world.profileByEmail(parentEmail).id).map(l => l.path.replace('/rest/v1/', ''));
-  check('parent screen reads only my_children, tournament_state and the own profile', preqs.every(r => /^(rpc\/(link_child|yb_link_requests_mine|yb_attend_mine|yb_survey_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_parent_week|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_child_journey|yb_week_race|yb_mark_read|yb_my_scores|yb_my_judging|yb_my_prefs|yb_feed|yb_guardian_seekers|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live|yb_ads_config|yb_ads_mine|yb_feedback_mine|yb_my_seasons)|my_children|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(preqs)].join());
+  check('parent screen reads only my_children, tournament_state and the own profile', preqs.every(r => /^(rpc\/(link_child|yb_link_requests_mine|yb_attend_mine|yb_survey_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_parent_week|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_child_journey|yb_week_race|yb_mark_read|yb_my_scores|yb_my_judging|yb_my_prefs|yb_feed|yb_guardian_seekers|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live|yb_ads_config|yb_ads_mine|yb_feedback_mine|yb_my_seasons|yb_strong_mine|yb_lead_mine)|my_children|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(preqs)].join());
   check('parent console clean', P.errs.length === 0, P.errs.join('|'));
   world.P = P;
 }
@@ -7447,7 +7695,7 @@ section('security round 2: local fonts, a shared device and signing out when idl
   check('first visit: «إشعار الخصوصية» asks to read the notice, with the link', /إشعار الخصوصية/.test(await txt(nk)) && (await nk.locator('a[href="privacy.html"]').count()) === 1);
   await nk.locator('[data-fk="nack-ok"]').click();
   await P.waitForFunction(() => document.querySelector('[data-notice-ack]').hidden, null, { timeout: 8000 });
-  check('«قرأته وأوافق» is kept on the account, and the card leaves', fake.acks.get(par.id + '|2026-12-09') !== undefined);
+  check('«قرأته وأوافق» is kept on the account, and the card leaves', fake.acks.get(par.id + '|2026-12-10') !== undefined);
   await P.clock.fastForward('13:30');
   await P.waitForSelector('[data-idle]:not([hidden])', { timeout: 8000 });
   check('after 13 idle minutes a warning says the account signs out in two minutes', /ستخرج تلقائيًا بعد دقيقتين لأن هذا جهاز مشترك/.test(await txt(P.locator('[data-idle]'))));
@@ -7895,6 +8143,230 @@ section('seasons: archive, clear the files, start the next (0033)');
   await settle(OM); await signInOk(OM, 'm33o@t.test');
   await OM.waitForTimeout(400);
   check('on a backend without 0033 «مواسمي» stays hidden (no error)', (await OM.locator('[data-my-seasons]:not([hidden])').count()) === 0 && OM.errs.length === 0, OM.errs.join('|'));
+  await close(OM);
+}
+
+section('programmes: «المؤمن القوي» and «إعداد القادة» (0034)');
+{
+  const fake = new Fake();
+  fake.c34 = true; fake.t17 = true;
+  fake.addUser({ email: 'boss34@t.test', name: 'المشرف العام', role: 'member' }); fake.setAdmin('boss34@t.test');
+  const youth = fake.addUser({ email: 'y34@t.test', name: 'شاب', role: 'member' });
+  const mentor = fake.addUser({ email: 'mentor34@t.test', name: 'الأستاذ الموجّه', role: 'parent' });
+  const lead = fake.addUser({ email: 'l34@t.test', name: 'قائد الفجر', role: 'leader' });
+  const star = fake.addUser({ email: 's34@t.test', name: 'عضو متميز', role: 'member' });
+  const T = fake.seedTeam({ leaderEmail: 'l34@t.test', name: 'الفجر', status: 'approved', members: [{ name: 'بلال الفجر', age: 13, consent: 'received' }, ...Array.from({ length: 4 }, (_, i) => ({ name: `عضو ${i + 1}`, age: 12, consent: 'received' }))] });
+  const bilal = fake.members.find(m => m.team_id === T.id && m.full_name === 'بلال الفجر');
+  bilal.user_id = star.id;
+  const txt = async l => (await l.innerText()).replace(/\s+/g, ' ');
+  const until = async (pg, f) => { for (let i = 0; i < 80 && !f(); i++) await pg.waitForTimeout(100); return f(); };
+  const S = () => fake.s34 || { rounds: [], apps: [], groups: [], cards: [], cands: [], evals: [] };
+  const sRound = () => S().rounds.find(r => r.kind === 'strong' && r.status !== 'done');
+  const lRound = () => S().rounds.find(r => r.kind === 'leaders' && r.status !== 'done');
+  let SD, LD;
+  const adminTo = async A => { await A.locator('#at-tools').click(); await A.locator('[data-fk="tg-progs"]').click(); SD = A.locator('[data-strong-desk]'); LD = A.locator('[data-leaders-desk]'); };
+
+  /* ---- the admin opens both rounds ---- */
+  let A = await open(fake, { label: 'c34-admin' });
+  await settle(A); await signInOk(A, 'boss34@t.test');
+  await adminTo(A);
+  await SD.locator('[data-pr-new="strong"] button[type=submit]').waitFor({ timeout: 8000 });
+  check('«البرامج» in the admin tools: both desks, no round yet', /لا دفعة جارية/.test(await txt(SD)) && /لا دفعة جارية/.test(await txt(LD)));
+  await SD.locator('[data-pr-new="strong"] button[type=submit]').click();
+  await until(A, () => !!sRound());
+  await LD.locator('[data-pr-new="leaders"] button[type=submit]').click();
+  await until(A, () => !!lRound());
+  check('«افتح التسجيل» and «افتح باب الترشيح» open one round each', sRound() && sRound().status === 'open' && lRound() && lRound().status === 'open');
+  await SD.locator('[data-pr-status="open"]').waitFor({ timeout: 8000 });
+  check('the strong desk shows the round, its step button and the link to the announcement', /التسجيل مفتوح/.test(await txt(SD)) && (await SD.locator('[data-fk="pr-st-closed"]').count()) === 1 && (await SD.locator('a[href="strong.html#y-recruit"]').count()) === 1);
+  await close(A);
+
+  /* ---- the young person follows strong.html → account.html#strong ---- */
+  const Y = await open(fake, { hash: '#strong', label: 'c34-youth', mobile: true });
+  await settle(Y); await signInOk(Y, 'y34@t.test');
+  const PG = Y.locator('[data-programmes]');
+  await PG.locator('[data-strong-form]').waitFor({ timeout: 8000 });
+  check('after signing in from #strong the form is already open, its five parts in order',
+    /1\. البيانات الشخصية.*2\. الوضع الدراسي.*3\. الجانب البدني والصحي.*4\. أسئلة الفرز والميول.*5\. إقرار الالتزام/.test(await txt(PG)));
+  const F = PG.locator('[data-strong-form]');
+  check('a secondary student: the grade shows, the university major hides, the guardian phone is required', await F.locator('[data-fk="sf-grade"]').isVisible() && !(await F.locator('[data-fk="sf-major"]').isVisible()) && /مطلوب لطلاب الثانوي/.test(await txt(F)));
+  await F.locator('[data-fk="sf-full_name"]').fill('يوسف أحمد');
+  await F.locator('button[type=submit]').click();
+  check('two words are refused: «الاسم الثلاثي»', /الاسم الثلاثي/.test(await txt(F)) && S().apps.length === 0);
+  await F.locator('[data-fk="sf-full_name"]').fill('يوسف أحمد الخطيب');
+  await F.locator('[data-fk="sf-age"]').fill('16');
+  await F.locator('button[type=submit]').click();
+  check('age 16 is refused (17–22)', /من 17 إلى 22/.test(await txt(F)) && S().apps.length === 0);
+  await F.locator('[data-fk="sf-age"]').fill('١٨');
+  await F.locator('[data-fk="sf-whatsapp"]').fill('+961 70 123 456');
+  await F.locator('[data-fk="sf-area"]').fill('حي الأمل');
+  await F.locator('[data-fk="sf-school"]').fill('ثانوية النور');
+  await F.locator('[data-fk="sf-skill_goal"]').fill('الإسعافات الأولية');
+  await F.locator('[data-fk="sf-health_note"]').fill('ربو خفيف');
+  await F.locator('button[type=submit]').click();
+  check('without the guardian phone a secondary student is stopped', /ولي الأمر مطلوب/.test(await txt(F)) && S().apps.length === 0);
+  await F.locator('[data-fk="sf-guardian_phone"]').fill('70 999 888');
+  await F.locator('button[type=submit]').click();
+  check('without the pledge ticked nothing is sent', /إقرار الالتزام مطلوب/.test(await txt(F)) && S().apps.length === 0);
+  await F.locator('[data-fk="sf-pledge"]').check();
+  await F.locator('button[type=submit]').click();
+  await until(Y, () => S().apps.length === 1);
+  const app = S().apps[0];
+  check('«أرسل التسجيل» sends one application: Arabic digits become 18, the health note kept', app && app.form.age === 18 && app.form.full_name === 'يوسف أحمد الخطيب' && app.form.health_note === 'ربو خفيف' && app.form.grade === '12');
+  await PG.locator('[data-pg-strong="submitted"]').waitFor({ timeout: 8000 });
+  check('the card now says «وصل طلبك — بانتظار المقابلة» and offers «عدّل طلبك» and «انسحب»', /وصل طلبك/.test(await txt(PG)) && (await PG.locator('[data-fk="pg-edit"]').count()) === 1 && (await PG.locator('[data-fk="pg-withdraw"]').count()) === 1);
+  check('the youth console clean (0034, sign-up)', Y.errs.length === 0, Y.errs.join('|'));
+  await close(Y);
+
+  /* ---- the admin: interview, accept, a group with a mentor, the weeks begin ---- */
+  A = await open(fake, { label: 'c34-admin-2' });
+  await settle(A); await signInOk(A, 'boss34@t.test');
+  await adminTo(A);
+  await SD.locator(`[data-sapp="${app.id}"]`).waitFor({ timeout: 8000 });
+  await SD.locator(`[data-fk="sa-open-${app.id}"]`).click();
+  const AP = SD.locator(`[data-sapp="${app.id}"]`);
+  check('the application shows the whole form to the admin (phones, health note, axis)', /961 70 123 456/.test(await txt(AP)) && /ربو خفيف/.test(await txt(AP)) && /البدني والرياضي/.test(await txt(AP)));
+  for (const [k, v] of [['i1', '4'], ['i2', '4'], ['i3', '4'], ['i4', '4']]) await AP.locator(`[data-fk="sa-${k}-${app.id}"]`).selectOption(v);
+  check('the page adds the interview: 16 / 20 — «قبول مباشر»', /16 \/ 20 — قبول مباشر/.test(await txt(AP)));
+  await AP.locator('.a-sa-iv button[type=submit]').click();
+  await until(A, () => app.i1 === 4);
+  await SD.locator(`[data-fk="sa-accepted-${app.id}"]`).waitFor({ timeout: 8000 });
+  await SD.locator(`[data-fk="sa-accepted-${app.id}"]`).click();
+  await until(A, () => app.status === 'accepted');
+  check('«اقبل» accepts and tells the young person', app.status === 'accepted' && fake.notes.some(n => n.kind === 'strong_decision' && n.user_id === youth.id && n.data.status === 'accepted'));
+  await SD.locator(`[data-sapp="${app.id}"][data-status="accepted"]`).waitFor({ timeout: 8000 });
+  await A.waitForTimeout(200);
+  await SD.locator('[data-fk="sg-name"]').waitFor({ timeout: 8000 });
+  await SD.locator('[data-fk="sg-name"]').fill('مجموعة الفجر');
+  await SD.locator('[data-fk="sg-mail"]').fill('nobody@t.test');
+  await SD.locator('[data-sdk-groups] button[type=submit]').click();
+  await SD.locator('[data-strong-desk] .a-live-msg:not([hidden]), .a-live-msg:not([hidden])').first().waitFor({ timeout: 4000 }).catch(() => {});
+  check('a mentor e-mail without an account is refused', /لا يوجد حساب بهذا البريد/.test(await txt(SD)) && S().groups.length === 0, (await txt(SD)).slice(0, 300) + ' groups=' + S().groups.length);
+  await SD.locator('[data-fk="sg-mail"]').fill('mentor34@t.test');
+  await SD.locator('[data-sdk-groups] button[type=submit]').click();
+  await until(A, () => S().groups.length === 1);
+  check('the group is saved with its mentor, who is told', S().groups[0].mentor_id === mentor.id && fake.notes.some(n => n.kind === 'strong_mentor' && n.user_id === mentor.id));
+  await SD.locator(`[data-fk="sa-group-${app.id}"]`).waitFor({ timeout: 8000 });
+  await SD.locator(`[data-fk="sa-group-${app.id}"]`).selectOption(S().groups[0].id);
+  await until(A, () => app.group_id === S().groups[0].id);
+  check('the accepted young person is placed in «مجموعة الفجر» and told', app.group_id === S().groups[0].id && fake.notes.some(n => n.kind === 'strong_group' && n.user_id === youth.id));
+  await SD.locator('[data-fk="pr-st-closed"]').waitFor({ timeout: 8000 });
+  await SD.locator('[data-fk="pr-st-closed"]').click();
+  await until(A, () => sRound().status === 'closed');
+  await SD.locator('[data-fk="pr-st-running"]').waitFor({ timeout: 8000 });
+  await SD.locator('[data-fk="pr-st-running"]').click();
+  await until(A, () => sRound().status === 'running');
+  check('open → closed → running through the step buttons', sRound().status === 'running');
+  check('the admin console clean (0034, strong)', A.errs.length === 0, A.errs.join('|'));
+  await close(A);
+
+  /* ---- the participant signs the pledge; the mentor writes week 1 and signs ---- */
+  const Y2 = await open(fake, { label: 'c34-youth-2', mobile: true });
+  await settle(Y2); await signInOk(Y2, 'y34@t.test');
+  const PG2 = Y2.locator('[data-programmes]');
+  await PG2.locator('[data-fk="pg-sign"]').waitFor({ timeout: 8000 });
+  check('accepted: the group, the mentor, the pledge text and an empty strength card of 12 weeks', /مجموعتك: مجموعة الفجر — موجّهك التربوي: الأستاذ الموجّه/.test(await txt(PG2)) && /أتعهد بأن أكون صادقاً مع نفسي وفريقي/.test(await txt(PG2))
+    && (await PG2.locator('[data-strong-card] tbody tr').count()) === 12 && /0 \/ 240/.test(await txt(PG2)));
+  await PG2.locator('[data-fk="pg-sign"]').click();
+  await until(Y2, () => !!app.pledge_signed_at);
+  check('«وقّع الميثاق» records the participant\'s signature', !!app.pledge_signed_at);
+  await close(Y2);
+  const MT = await open(fake, { label: 'c34-mentor', mobile: true });
+  await settle(MT); await signInOk(MT, 'mentor34@t.test');
+  const MC = MT.locator('[data-strong-mentor]');
+  await MC.locator(`[data-fk="sm-open-${app.id}"]`).waitFor({ timeout: 8000 });
+  check('the mentor (a parent account) sees «مجموعتي في «المؤمن القوي»» with 1 / 10', /مجموعتي في/.test(await txt(MC)) && /1 \/ 10/.test(await txt(MC)));
+  check('the parent home never offers the sign-up form', (await MT.locator('[data-strong-form]').count()) === 0);
+  await MC.locator(`[data-fk="sm-open-${app.id}"]`).click();
+  check('the mentor sees the phones and the health note', /70 999 888/.test(await txt(MC)) && /ربو خفيف/.test(await txt(MC)));
+  await MC.locator(`[data-fk="sc-${app.id}-week"]`).waitFor({ timeout: 8000 });
+  await MC.locator('.a-sc-f button[type=submit]').click();
+  check('a week with an empty score is refused on the page', /لكل محور/.test(await txt(MC)) && S().cards.length === 0);
+  for (const [k, v] of [['s1', '5'], ['s2', '4'], ['s3', '3'], ['s4', '5']]) await MC.locator(`[data-fk="sc-${app.id}-${k}"]`).selectOption(v);
+  await MC.locator(`[data-fk="sc-${app.id}-note"]`).fill('بداية ممتازة');
+  await MC.locator('.a-sc-f button[type=submit]').click();
+  await until(MT, () => S().cards.length === 1);
+  check('«احفظ الأسبوع» writes week 1: 17 of 20', S().cards[0].week === 1 && S().cards[0].s1 + S().cards[0].s2 + S().cards[0].s3 + S().cards[0].s4 === 17);
+  await MC.locator(`[data-strong-total="17"]`).waitFor({ timeout: 8000 });
+  check('the card shows 17 / 240 and the note', /17 \/ 240/.test(await txt(MC)) && /بداية ممتازة/.test(await txt(MC)));
+  await MC.locator(`[data-fk="sm-sign-${app.id}"]`).click();
+  await until(MT, () => !!app.mentor_signed_at);
+  check('the mentor signs after the participant', !!app.mentor_signed_at);
+  check('the mentor console clean (0034)', MT.errs.length === 0, MT.errs.join('|'));
+  await close(MT);
+
+  /* ---- the team leader nominates; the admin reviews, evaluates, gives the result ---- */
+  const L = await open(fake, { label: 'c34-leader' });
+  await settle(L); await signInOk(L, 'l34@t.test');
+  const LN = L.locator('[data-lead-nominate]');
+  await LN.locator('[data-fk="ln-who"]').waitFor({ timeout: 8000 });
+  check('the leader sees «رشّح لإعداد القادة» with own members only (never self)', (await LN.locator('[data-fk="ln-who"] option').count()) === 6 && !/قائد الفجر \(/.test(await txt(LN.locator('[data-fk="ln-who"]'))));
+  await LN.locator('[data-fk="ln-who"]').selectOption(bilal.id);
+  for (const k of ['c1', 'c2', 'c3']) await LN.locator(`[data-fk="ln-${k}"]`).fill('22');
+  await LN.locator('[data-fk="ln-c4"]').fill('30');
+  await LN.locator('button[type=submit]').click();
+  check('a score above 25 is refused on the page', /من 0 إلى 25/.test(await txt(LN)) && S().cands.length === 0);
+  await LN.locator('[data-fk="ln-c4"]').fill('24');
+  check('the page adds the nomination: 90 / 100', /90 \/ 100/.test(await txt(LN)));
+  await LN.locator('[data-fk="ln-reason"]').fill('ملتزم ويبادر');
+  await LN.locator('button[type=submit]').click();
+  await until(L, () => S().cands.length === 1);
+  const cand = S().cands[0];
+  check('the nomination reaches the admin; the member with an account is told', cand.full_name === 'بلال الفجر' && cand.team_name === 'الفجر' && fake.notes.some(n => n.kind === 'lead_nominated' && n.user_id === star.id));
+  await LN.locator(`[data-lnom="${cand.id}"]`).waitFor({ timeout: 8000 });
+  check('«ترشيحاتي» lists it, and the member leaves the list', /بلال الفجر \(الفجر\) — 90 \/ 100/.test(await txt(LN)) && (await LN.locator('[data-fk="ln-who"] option').count()) === 5);
+  check('the leader console clean (0034)', L.errs.length === 0, L.errs.join('|'));
+  await close(L);
+  A = await open(fake, { label: 'c34-admin-3' });
+  await settle(A); await signInOk(A, 'boss34@t.test');
+  await adminTo(A);
+  await LD.locator(`[data-fk="lc-open-${cand.id}"]`).waitFor({ timeout: 8000 });
+  await LD.locator(`[data-fk="lc-open-${cand.id}"]`).click();
+  await LD.locator(`[data-fk="lc-accepted-${cand.id}"]`).click();
+  await until(A, () => cand.status === 'accepted');
+  check('«اقبل في البرنامج» accepts the candidate and tells him', cand.status === 'accepted' && fake.notes.some(n => n.kind === 'lead_cand_review' && n.user_id === star.id));
+  await LD.locator('[data-fk="pr-ld-closed"]').waitFor({ timeout: 8000 });
+  await LD.locator('[data-fk="pr-ld-closed"]').click();
+  await until(A, () => lRound().status === 'closed');
+  await LD.locator('[data-fk="pr-ld-running"]').waitFor({ timeout: 8000 });
+  await LD.locator('[data-fk="pr-ld-running"]').click();
+  await until(A, () => lRound().status === 'running');
+  await LD.locator(`[data-fk="le-${cand.id}-week"]`).waitFor({ timeout: 8000 });
+  for (const [k, v] of [['c1', '20'], ['c2', '20'], ['c3', '20'], ['c4', '20']]) await LD.locator(`[data-fk="le-${cand.id}-${k}"]`).fill(v);
+  await LD.locator(`[data-lcand="${cand.id}"] form[aria-label="لقاء التقييم القيادي الأسبوعي"] button[type=submit]`).click();
+  await until(A, () => S().evals.length === 1);
+  check('the weekly evaluation is saved: 80 of 100', S().evals[0].c1 + S().evals[0].c2 + S().evals[0].c3 + S().evals[0].c4 === 80);
+  await LD.locator(`[data-fk="la-att-${cand.id}-1"]`).waitFor({ timeout: 8000 });
+  await LD.locator(`[data-fk="la-att-${cand.id}-1"]`).click();
+  await until(A, () => cand.attended.includes(1));
+  check('attendance: meeting 1 marked present', cand.attended.length === 1);
+  await LD.locator(`[data-fk="lf-prac-${cand.id}"]`).waitFor({ timeout: 8000 });
+  await LD.locator(`[data-fk="lf-prac-${cand.id}"]`).check();
+  await LD.locator(`[data-fk="lf-safe-${cand.id}"]`).check();
+  await LD.locator(`[data-fk="lf-medal-${cand.id}"]`).check();
+  await LD.locator(`[data-lcand="${cand.id}"] form[aria-label="التقييم النهائي"] button[type=submit]`).click();
+  await until(A, () => !!cand.result);
+  check('80% with the practical test and the safety rules: «اجتاز» with the medal', cand.result === 'pass' && cand.score === 80 && cand.medal === true && fake.notes.some(n => n.kind === 'lead_result' && n.user_id === star.id));
+  await LD.locator(`[data-lcand="${cand.id}"] summary`).filter({ hasText: 'اجتاز' }).waitFor({ timeout: 8000 });
+  check('the desk counts against the plan\'s targets (12 – 15, 8 – 10, 90 %)', /المستهدف 12 – 15/.test(await txt(LD)) && /المؤهلون في نهاية البرنامج\s*1/.test(await txt(LD)), (await txt(LD)).slice(0, 400));
+  check('the admin console clean (0034, leaders)', A.errs.length === 0, A.errs.join('|'));
+  await close(A);
+  const ST = await open(fake, { label: 'c34-star', mobile: true });
+  await settle(ST); await signInOk(ST, 's34@t.test');
+  const SP = ST.locator('[data-programmes]');
+  await SP.locator('[data-pg-result="pass"]').waitFor({ timeout: 8000 });
+  check('the member sees «اجتزت البرنامج», 80%, the medal, the evaluation table and the certificate button',
+    /اجتزت البرنامج/.test(await txt(SP)) && /80%/.test(await txt(SP)) && /وسام التميز القيادي/.test(await txt(SP)) && (await SP.locator('[data-lead-evals] tbody tr').count()) === 1 && (await SP.locator('[data-fk="pg-lead-cert"]').count()) === 1);
+  check('the member console clean (0034)', ST.errs.length === 0, ST.errs.join('|'));
+  await close(ST);
+
+  /* ---- a backend without 0034: nothing shows, nothing breaks ---- */
+  const old = new Fake();
+  old.addUser({ email: 'm34o@t.test', name: 'عضو', role: 'member' });
+  const OM = await open(old, { hash: '#strong', label: 'c34-old-member', mobile: true });
+  await settle(OM); await signInOk(OM, 'm34o@t.test');
+  await OM.waitForTimeout(400);
+  check('on a backend without 0034 «برامج ينابيع» stays hidden (no error)', (await OM.locator('[data-programmes]:not([hidden]), [data-strong-mentor]:not([hidden])').count()) === 0 && OM.errs.length === 0, OM.errs.join('|'));
   await close(OM);
 }
 

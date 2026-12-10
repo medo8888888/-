@@ -890,3 +890,21 @@ ul.a-ad-l{list-style:none;margin:0;padding:0;display:grid;gap:10px;min-height:0}
 .a-fbd-sp i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w,0%);background:var(--brand);border-radius:inherit}
 [dir=rtl] .a-fbd-sp i::after{inset:0 0 0 auto}
 .a-fbd-sp b{text-align:end;font-variant-numeric:tabular-nums}
+
+/* 0034: «برامج ينابيع» — «المؤمن القوي» and «إعداد القادة» */
+.a-f[hidden]{display:none}
+.a-prog-s{margin-block:12px 4px;padding-block-start:10px;border-block-start:1px solid var(--line)}
+.a-prog-s:first-of-type{border-block-start:0;padding-block-start:0}
+.a-prog-s>h4{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px}
+.a-prog-s>h4 .i{width:18px;height:18px;color:var(--brand)}
+.a-sf h5,.a-prog h5{margin:14px 0 6px;font-size:1rem;color:var(--ink)}
+.a-sa-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 12px}
+.a-sc{min-width:5.5ch}
+.a-st-pledge{margin:6px 0;padding:10px 14px;border-inline-start:4px solid var(--brand);background:var(--surface-2);border-radius:8px;line-height:1.9}
+.a-st-card td,.a-st-card th{text-align:center;font-variant-numeric:tabular-nums}
+.a-st-card td:last-child{text-align:start;min-width:12ch}
+.a-st-card tr.a-st-empty td{color:var(--muted)}
+.a-st-card tfoot th,.a-st-card tfoot td{font-weight:700;background:var(--surface-2)}
+.a-att{display:flex;flex-wrap:wrap;gap:6px;margin-block:6px}
+.a-att .btn{min-width:44px;justify-content:center}
+.a-pg-info li b{white-space:normal;overflow-wrap:anywhere}

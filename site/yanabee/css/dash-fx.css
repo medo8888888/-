@@ -772,6 +772,11 @@ html.a-cer-on{overflow:hidden}
   .a-ps-report th{width:46%;background:#f3f3f3}
   .a-ps-report thead th{width:auto}
   .a-rep-note{font-size:10pt;color:#444}
+  /* the strength card (المؤمن القوي): A4 portrait, a 12-week table */
+  .a-ps-strong th,.a-ps-strong td{height:auto;padding:4pt;text-align:center;font-size:10.5pt}
+  .a-ps-strong th:nth-child(5),.a-ps-strong th:nth-child(6){width:auto}
+  .a-ps-strong td:last-child,.a-ps-strong th:last-child{width:28%;text-align:start}
+  .a-ps-strong .a-tablewrap{overflow:visible}
   .a-cer{display:none!important}
 }
 

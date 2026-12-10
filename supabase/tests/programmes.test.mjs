@@ -218,7 +218,7 @@ section('phase two: the review, the weeks, the result');
 denied(await rpc('la', 'yb_lead_review', { id: N1.id, status: 'accepted' }), 'only the administration reviews');
 for (const n of [N1, N2, N3]) eq(val(await rpc('admin', 'yb_lead_review', { id: n.id, status: 'accepted' }))?.ok, true, 'the administration accepts');
 denied(await rpc('la', 'yb_lead_remove', { id: N2.id }), 'after the review the leader can no longer withdraw it');
-eq((await notes('kid', 'lead_review')).map((d) => d.status), ['accepted'], 'Yusuf is told he was accepted');
+eq((await notes('kid', 'lead_cand_review')).map((d) => d.status), ['accepted'], 'Yusuf is told he was accepted');
 eq(val(await rpc('admin', 'yb_lead_eval_save', { id: N1.id, week: 1, c1: 20, c2: 20, c3: 20, c4: 20 }))?.error, 'not_running', 'evaluations wait until the weeks start');
 eq(val(await rpc('admin', 'yb_prog_round_status', { kind: 'leaders', status: 'closed' }))?.ok, true, 'nominations close');
 eq(val(await rpc('admin', 'yb_prog_round_status', { kind: 'leaders', status: 'running' }))?.ok, true, 'the 16 weeks start');
