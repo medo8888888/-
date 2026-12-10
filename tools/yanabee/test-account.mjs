@@ -1129,7 +1129,7 @@ class Fake {
     if (/^yb_(team_links_set|place_save|place_hide|album_\w+|albums_list|library_save|library_remove)$/.test(name)) return this.c27rpc(name, body || {}, c);
     if (/^yb_feedback_(mine|save|open|close|board)$/.test(name)) return this.c32rpc(name, body || {}, c);
     if (/^yb_(my_seasons|season_admin|season_files|season_close|season_start|season_edit)$/.test(name)) return this.c33rpc(name, body || {}, c);
-    if (/^yb_(strong|lead|prog_round)_\w+$/.test(name)) return this.c34rpc(name, body || {}, c);
+    if (/^yb_(strong_(mine|apply|withdraw|pledge_sign|mentor|mentor_sign|card_save|rating|admin|interview|decide|group_save|group_remove|assign)|lead_(mine|noms_mine|nominate|remove|admin|review|eval_save|attend_set|final)|prog_round_(save|status|delete))$/.test(name)) return this.c34rpc(name, body || {}, c);
     const admin = c.role === 'admin';
     const SIG = { publish_state: ['state', 'prev'], yb_seek_adults: [], yb_seek_adult_confirm: ['target', 'ok'], yb_seek_me: [], yb_seek_save: ['p'], yb_seek_stop: [], yb_seek_guardian: ['code'], yb_guardian_seekers: [], yb_seek_guardian_revoke: ['seeker'], yb_seek_pool: [],
       yb_invite_send: ['seeker'], yb_invite_cancel: ['id'], yb_invite_answer: ['id', 'accept'], yb_set_transfers: ['allow'], yb_seek_stats: [],
@@ -6545,7 +6545,7 @@ section('tools for the admin (0017): the value of the week, encouragement awards
   await aw.locator('[data-fk="aw-give"]').click();
   await A.waitForFunction(() => document.querySelectorAll('[data-tool-awards] [data-award-row]').length === 2, null, { timeout: 8000 });
   await A.locator('[data-fk="tg-leaders"]').click();
-  check('the tools are in six groups; choosing «القادة» shows the leaders\' tools only', (await A.locator('[data-fk="tg-leaders"]').getAttribute('aria-pressed')) === 'true' && (await A.locator('[data-tool-tasks]').isVisible()) && !(await A.locator('[data-tool-theme]').isVisible()) && (await A.locator('[data-tools-groups] button').allInnerTexts()).join('|') === 'هذا الأسبوع|المباريات|القادة|الأثر|الخصوصية|الختام');
+  check('the tools are in seven groups; choosing «القادة» shows the leaders\' tools only', (await A.locator('[data-fk="tg-leaders"]').getAttribute('aria-pressed')) === 'true' && (await A.locator('[data-tool-tasks]').isVisible()) && !(await A.locator('[data-tool-theme]').isVisible()) && (await A.locator('[data-tools-groups] button').allInnerTexts()).join('|') === 'هذا الأسبوع|المباريات|القادة|الأثر|الخصوصية|الختام|البرامج');
   const tk = A.locator('[data-tool-tasks]');
   await tk.locator('[data-fk="tk-title"]').fill('رقمي 0791234567 للتواصل');
   await tk.locator('[data-fk="tk-add"]').click();

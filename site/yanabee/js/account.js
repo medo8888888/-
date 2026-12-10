@@ -2917,9 +2917,10 @@
   const infoList = rows => h('ul', { class: 'a-tool-l a-pg-info' }, rows.filter(z => z[1] !== null && z[1] !== undefined && z[1] !== '')
     .map(([k, v, ltr]) => h('li', {}, h('span', { text: k }), h('b', { dir: ltr ? 'ltr' : null, text: String(v) }))));
   // strong.html links to account.html#strong; the wish survives signing in or up (the sign-in tabs rewrite the hash)
-  try { if (location.hash === '#strong') sessionStorage.setItem('yb-want', 'strong'); } catch (e) { /* storage blocked */ }
-  const wantStrong = () => { let w = location.hash === '#strong'; try { w = w || sessionStorage.getItem('yb-want') === 'strong'; } catch (e) { /* storage blocked */ } return w; };
-  const wantDone = () => { try { sessionStorage.removeItem('yb-want'); } catch (e) { /* storage blocked */ } };
+  // (kept in memory: signing in does not reload the page, and nothing new is written to the browser's storage)
+  let wantStrongNow = location.hash === '#strong';
+  const wantStrong = () => wantStrongNow || location.hash === '#strong';
+  const wantDone = () => { wantStrongNow = false; };
   // «برامج ينابيع» and the mentor's card read the same answer: one request per screen
   let progMemo = null;
   const progMine = fresh => { if (fresh || !progMemo || Date.now() - progMemo.at > 1500) progMemo = { at: Date.now(), p: YB.rpc('yb_strong_mine', {}) }; return progMemo.p; };
