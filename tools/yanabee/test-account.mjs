@@ -8359,7 +8359,7 @@ section('programmes: «المؤمن القوي» and «إعداد القادة»
   check('the monthly evaluation ranks month 1: attendance, discipline, card', new RegExp(`1\\. ${app.form.full_name}\\s*الحضور 1 / 8 · الانضباط 5 / 20 · البطاقة 17 / 80`).test(await txt(SD.locator('[data-sdk-top]')))
     && (await SD.locator('[data-fk="sm-honour"]').count()) === 1, await txt(SD.locator('[data-sdk-month]')));
   await SD.locator('[data-fk="sm-month"]').selectOption('2');
-  await SD.locator('[data-sdk-month] [data-fk="sm-month"] option[value="2"]:checked').waitFor({ timeout: 8000 });
+  await SD.locator('[data-sdk-month]').filter({ hasText: 'لا حضور ولا درجات مسجّلة في هذا الشهر بعد' }).waitFor({ timeout: 8000 });
   check('an empty month says so and offers no certificates', /لا حضور ولا درجات مسجّلة في هذا الشهر بعد/.test(await txt(SD.locator('[data-sdk-month]'))) && (await SD.locator('[data-fk="sm-honour"]').count()) === 0);
   await SD.locator(`[data-fk="sa-open-${app.id}"]`).click();
   await SD.locator(`[data-fk="sa-att-${app.id}-3"]`).click();
