@@ -30,7 +30,7 @@ site is told which project to use only when the zip is made. Nothing in the code
 
 ## What I do once I have the reference
 
-1. Apply migrations `0001` … `0033` to the new project, in order. Then run the security and performance checks
+1. Apply migrations `0001` … `0035` to the new project, in order. Then run the security and performance checks
    (advisors) and fix anything they report.
 2. Deploy the phone-notification function `yb-push` with its settings (`verify_jwt` off, as today) and the same
    notification keys, so phones that already allowed notifications keep working.

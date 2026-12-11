@@ -679,7 +679,7 @@ class Fake {
     const sum4 = (x, k) => x[k + '1'] + x[k + '2'] + x[k + '3'] + x[k + '4'];
     const cardOf = a => { const w = S.cards.filter(x => x.app_id === a.id).sort((x, y) => x.week - y.week).map(x => ({ week: x.week, s1: x.s1, s2: x.s2, s3: x.s3, s4: x.s4, total: sum4(x, 's'), note: x.note }));
       const t = k => w.reduce((n, x) => n + x[k], 0);
-      return { weeks: w, sums: { s1: t('s1'), s2: t('s2'), s3: t('s3'), s4: t('s4'), total: t('total'), weeks: w.length } }; };
+      return { weeks: w, sums: { s1: t('s1'), s2: t('s2'), s3: t('s3'), s4: t('s4'), total: t('total'), weeks: w.length }, attended: [...(a.attended || [])].sort((x, y) => x - y) }; };
     const grp = id => S.groups.find(g => g.id === id);
     const ivTotal = a => (a.i1 == null ? null : a.i1 + a.i2 + a.i3 + a.i4);
     const suggest = t => (t == null ? null : t >= 15 ? 'accepted' : t >= 11 ? 'waitlist' : 'declined');
@@ -713,7 +713,7 @@ class Fake {
         school: p.school, sport_level: p.sport_level, games: p.games || null, health_note: p.health_note || null, axis_pref: p.axis_pref, volunteering: p.volunteering || null, skill_goal: p.skill_goal, pledge: true };
       if (old) { old.form = form; old.updated_at = this.now(); return ok({ ok: true, edited: true }); }
       S.apps.push({ id: this.uid(), round_id: r.id, user_id: me, status: 'submitted', form, i1: null, i2: null, i3: null, i4: null, interview_note: null, interviewed_at: null, group_id: null,
-        pledge_signed_at: null, mentor_signed_at: null, rating: null, created_at: this.now(), updated_at: this.now() });
+        pledge_signed_at: null, mentor_signed_at: null, rating: null, attended: [], created_at: this.now(), updated_at: this.now() });
       return ok({ ok: true, edited: false });
     }
     if (name === 'yb_strong_withdraw') {
@@ -733,6 +733,19 @@ class Fake {
           health_note: a.form.health_note, pledge_signed_at: a.pledge_signed_at, mentor_signed_at: a.mentor_signed_at, rating: a.rating, card: cardOf(a) })) }; }));
     }
     const mentorOf = a => { const g = a && grp(a.group_id); return !!g && g.mentor_id === me; };
+    // 0035: the two weekly meetings (24), marked by the group's mentor or the admin while the weeks run
+    if (name === 'yb_strong_attend_set') {
+      const a = S.apps.find(x => x.id === body.app_id);
+      if (!a) return no('not_found');
+      if (!(admin || mentorOf(a))) return raise();
+      if (a.status !== 'accepted') return no('not_accepted');
+      if (S.rounds.find(x => x.id === a.round_id).status !== 'running') return no('not_running');
+      if (!(Number.isInteger(body.meeting) && body.meeting >= 1 && body.meeting <= 24) || typeof body.present !== 'boolean') return no('invalid_data');
+      const set = new Set(a.attended || []);
+      if (body.present) set.add(body.meeting); else set.delete(body.meeting);
+      a.attended = [...set].sort((x, y) => x - y); a.updated_at = this.now();
+      return ok({ ok: true, attended: a.attended.length });
+    }
     if (name === 'yb_strong_card_save' || name === 'yb_strong_mentor_sign' || name === 'yb_strong_rating') {
       const a = S.apps.find(x => x.id === body.app_id);
       if (!a) return no('not_found');
@@ -1129,7 +1142,7 @@ class Fake {
     if (/^yb_(team_links_set|place_save|place_hide|album_\w+|albums_list|library_save|library_remove)$/.test(name)) return this.c27rpc(name, body || {}, c);
     if (/^yb_feedback_(mine|save|open|close|board)$/.test(name)) return this.c32rpc(name, body || {}, c);
     if (/^yb_(my_seasons|season_admin|season_files|season_close|season_start|season_edit)$/.test(name)) return this.c33rpc(name, body || {}, c);
-    if (/^yb_(strong_(mine|apply|withdraw|pledge_sign|mentor|mentor_sign|card_save|rating|admin|interview|decide|group_save|group_remove|assign)|lead_(mine|noms_mine|nominate|remove|admin|review|eval_save|attend_set|final)|prog_round_(save|status|delete))$/.test(name)) return this.c34rpc(name, body || {}, c);
+    if (/^yb_(strong_(mine|apply|withdraw|pledge_sign|mentor|mentor_sign|card_save|rating|admin|interview|decide|group_save|group_remove|assign|attend_set)|lead_(mine|noms_mine|nominate|remove|admin|review|eval_save|attend_set|final)|prog_round_(save|status|delete))$/.test(name)) return this.c34rpc(name, body || {}, c);
     const admin = c.role === 'admin';
     const SIG = { publish_state: ['state', 'prev'], yb_seek_adults: [], yb_seek_adult_confirm: ['target', 'ok'], yb_seek_me: [], yb_seek_save: ['p'], yb_seek_stop: [], yb_seek_guardian: ['code'], yb_guardian_seekers: [], yb_seek_guardian_revoke: ['seeker'], yb_seek_pool: [],
       yb_invite_send: ['seeker'], yb_invite_cancel: ['id'], yb_invite_answer: ['id', 'accept'], yb_set_transfers: ['allow'], yb_seek_stats: [],
@@ -8292,6 +8305,26 @@ section('programmes: «المؤمن القوي» and «إعداد القادة»
   await MC.locator(`[data-fk="sm-sign-${app.id}"]`).click();
   await until(MT, () => !!app.mentor_signed_at);
   check('the mentor signs after the participant', !!app.mentor_signed_at);
+  // 0035: «لقاءان أسبوعياً» — the mentor's group register
+  const g34 = S().groups[0].id;
+  await MC.locator(`[data-fk="sm-meet-${g34}"]`).waitFor({ timeout: 8000 });
+  check('the group register opens on «الأسبوع 1 — اللقاء الأول» with 0 of 1 present', /الأسبوع 1 — اللقاء الأول/.test(await MC.locator(`[data-fk="sm-meet-${g34}"] option:checked`).textContent()) && /حضر 0 من 1/.test(await txt(MC)));
+  await MC.locator(`[data-fk="sm-reg-${g34}-${app.id}"]`).click();
+  await until(MT, () => (app.attended || []).includes(1));
+  check('a tap on the name marks meeting 1 present', JSON.stringify(app.attended) === '[1]');
+  await MC.locator(`[data-sm-register="${g34}"] [data-sm-here="1"]`).waitFor({ timeout: 8000 });
+  check('the name is pressed and the count reads 1 of 1', (await MC.locator(`[data-fk="sm-reg-${g34}-${app.id}"]`).getAttribute('aria-pressed')) === 'true');
+  await MC.locator(`[data-fk="sm-meet-${g34}"]`).selectOption('2');
+  await MC.locator(`[data-sm-register="${g34}"] [data-sm-here="0"]`).waitFor({ timeout: 8000 });
+  await MC.locator(`[data-fk="sm-reg-${g34}-${app.id}"]`).click();
+  await until(MT, () => (app.attended || []).length === 2);
+  await MC.locator('[data-strong-att="2"]').first().waitFor({ timeout: 8000 });
+  const mo1 = await MC.locator('[data-strong-months] tr[data-month="1"] td').allTextContents();
+  check('the card: «الحضور: 2 من 24» and the first month 17 / 5 / 2', /الحضور: 2 من 24/.test(await txt(MC)) && JSON.stringify(mo1) === '["17","5","2"]', JSON.stringify(mo1));
+  check('the summary chip counts the meetings', /الحضور 2 \/ 24/.test(await txt(MC.locator(`[data-fk="sm-open-${app.id}"]`))));
+  await MC.locator(`[data-fk="sm-reg-${g34}-${app.id}"]`).click();
+  await until(MT, () => (app.attended || []).length === 1);
+  check('a second tap takes meeting 2 back', JSON.stringify(app.attended) === '[1]');
   check('the mentor console clean (0034)', MT.errs.length === 0, MT.errs.join('|'));
   await close(MT);
 
@@ -8320,6 +8353,20 @@ section('programmes: «المؤمن القوي» and «إعداد القادة»
   A = await open(fake, { label: 'c34-admin-3' });
   await settle(A); await signInOk(A, 'boss34@t.test');
   await adminTo(A);
+  // 0035: the admin's view of the meetings and «التقييم الشهري وتكريم الأكثر انضباطاً»
+  await SD.locator('[data-sdk-month]').waitFor({ timeout: 8000 });
+  check('the desk shows the attendance so far: 100% (1 of 24)', /نسبة الحضور حتى الآن\s*100% \(1 من 24 لقاءً\)/.test(await txt(SD)), (await txt(SD.locator('[data-sdk-numbers]'))));
+  check('the monthly evaluation ranks month 1: attendance, discipline, card', new RegExp(`1\\. ${app.form.full_name}\\s*الحضور 1 / 8 · الانضباط 5 / 20 · البطاقة 17 / 80`).test(await txt(SD.locator('[data-sdk-top]')))
+    && (await SD.locator('[data-fk="sm-honour"]').count()) === 1, await txt(SD.locator('[data-sdk-month]')));
+  await SD.locator('[data-fk="sm-month"]').selectOption('2');
+  await SD.locator('[data-sdk-month] [data-fk="sm-month"] option[value="2"]:checked').waitFor({ timeout: 8000 });
+  check('an empty month says so and offers no certificates', /لا حضور ولا درجات مسجّلة في هذا الشهر بعد/.test(await txt(SD.locator('[data-sdk-month]'))) && (await SD.locator('[data-fk="sm-honour"]').count()) === 0);
+  await SD.locator(`[data-fk="sa-open-${app.id}"]`).click();
+  await SD.locator(`[data-fk="sa-att-${app.id}-3"]`).click();
+  await until(A, () => (app.attended || []).includes(3));
+  check('the admin marks «الأسبوع 2 — اللقاء الأول» from the 24-meeting grid', JSON.stringify(app.attended) === '[1,3]');
+  await SD.locator(`[data-fk="sa-att-${app.id}-3"][aria-pressed="true"]`).waitFor({ timeout: 8000 });
+  check('the grid names each meeting for screen readers', (await SD.locator(`[data-fk="sa-att-${app.id}-3"]`).getAttribute('aria-label')) === 'حضور الأسبوع 2 — اللقاء الأول');
   await LD.locator(`[data-fk="lc-open-${cand.id}"]`).waitFor({ timeout: 8000 });
   await LD.locator(`[data-fk="lc-open-${cand.id}"]`).click();
   await LD.locator(`[data-fk="lc-accepted-${cand.id}"]`).click();

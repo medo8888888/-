@@ -2928,7 +2928,26 @@
   const liveMsg = () => h('p', { class: 'a-live-msg', role: 'alert', hidden: true });
 
   // the strength card of section 04: 12 weeks x four axes of 0-5, the totals out of 60 and 240, the mentor's notes
+  // strong.txt: «لقاءان أسبوعياً» for 12 weeks = 24 meetings (0035); meetings 2w-1 and 2w belong to week w
+  const ST_MEETS = 24;
+  const meetName = m => `الأسبوع ${Math.ceil(m / 2)} — اللقاء ${m % 2 ? 'الأول' : 'الثاني'}`;
+  // the three monthly stages of section 03 and «التقييم الشهري» (weeks 4, 8, 12): the card out of 80, discipline out of 20, meetings out of 8
+  const ST_MONTH = ['الشهر الأول: التأسيس', 'الشهر الثاني: التمكين', 'الشهر الثالث: الإنتاج والتتويج'];
+  const strongMonths = card => [1, 2, 3].map(mo => {
+    const ws = ((card && card.weeks) || []).filter(w => Math.ceil(w.week / 4) === mo);
+    return { mo, weeks: ws.length, total: ws.reduce((n, w) => n + w.total, 0), s4: ws.reduce((n, w) => n + w.s4, 0),
+      att: ((card && card.attended) || []).filter(m => Math.ceil(m / 8) === mo).length };
+  });
   function strongCardTable(card, rating) {
+    const att = (card && card.attended) || [];
+    return h('div', { 'data-strong-cardbox': '' }, strongWeekTable(card, rating),
+      h('p', { 'data-strong-att': String(att.length), text: `الحضور: ${att.length} من ${ST_MEETS} لقاءً (لقاءان أسبوعياً لمدة 12 أسبوعاً).` }),
+      h('div', { class: 'a-tablewrap' }, h('table', { class: 'a-tbl a-st-card', 'data-strong-months': '', 'aria-label': 'التقييم الشهري' },
+        h('thead', {}, h('tr', {}, ['التقييم الشهري', 'بطاقة القوة (من 80)', 'السلوك والانضباط (من 20)', 'الحضور (من 8 لقاءات)'].map(t => h('th', { scope: 'col', text: t })))),
+        h('tbody', {}, strongMonths(card).map(m => h('tr', { 'data-month': String(m.mo), class: m.weeks || m.att ? null : 'a-st-empty' }, h('th', { scope: 'row', text: ST_MONTH[m.mo - 1] }),
+          h('td', { text: m.weeks ? String(m.total) : '—' }), h('td', { text: m.weeks ? String(m.s4) : '—' }), h('td', { text: String(m.att) })))))));
+  }
+  function strongWeekTable(card, rating) {
     const by = {};
     ((card && card.weeks) || []).forEach(w => { by[w.week] = w; });
     const s = (card && card.sums) || { s1: 0, s2: 0, s3: 0, s4: 0, total: 0 };
@@ -2956,6 +2975,9 @@
   // week 12: «الحفل الختامي والتخريج وتوزيع الشهادات»
   const strongCert = (name, title, card) => certNode({ kind: 'strong', title: 'شهادة إتمام', pre: 'تشهد إدارة مشروع ينابيع بإتمام', name,
     line: `برنامج «المؤمن القوي» للشباب (12 أسبوعاً): قوة البدن، وقوة الفكر، وقوة المهارة، وقوة العطاء${title ? ' — ' + title : ''}${card && card.sums && card.sums.weeks ? `، بمجموع ${card.sums.total} من 240 نقطة في بطاقة القوة` : ''}.`, ayah: ST_HADITH });
+  // the monthly evaluation: «تكريم الأكثر انضباطاً»
+  const strongHonour = (name, title, mo) => certNode({ kind: 'strong', title: 'شهادة تقدير', pre: 'تُكرّم إدارة مشروع ينابيع', name,
+    line: `تقديرًا للانضباط والالتزام بالحضور في ${ST_MONTH[mo - 1]} من برنامج «المؤمن القوي» للشباب${title ? ' — ' + title : ''}.`, ayah: ST_HADITH });
   // leaders.txt week 16: «شهادات القائد المساعد المعترف به» و«أوسمة التميز القيادي»; «تُمنح شهادة إتمام من مشروع ينابيع»
   const leadCerts = (c, title) => [certNode({ kind: 'lead', title: 'شهادة القائد المساعد المعترف به', pre: 'تشهد إدارة مشروع ينابيع باجتياز', name: c.full_name,
     line: `برنامج المرحلة الثانية «إعداد القادة والمساعدين المتميزين» (16 أسبوعًا)${title ? ' — ' + title : ''}، بنسبة ${pts(c.score)}%، مع اجتياز التطبيق العملي والالتزام بضوابط السلامة. شهادة إتمام من مشروع ينابيع.`, ayah: LD_MOTTO }),
@@ -3141,9 +3163,24 @@
     } }, h('div', { class: 'a-sa-g' }, fField('الأسبوع', W.wk, W.wid), ST_CARD.map((c, i) => fField(`${c[1]} (5ن)`, W.ins[i], W.ids[i]))),
     fField('ملاحظات الموجّه', W.note, W.nid), h('div', { class: 'a-actions' }, submitBtn('احفظ الأسبوع', 'check')));
   }
+  // «التعهد بحضور لقاءين أسبوعياً»: one participant's 24 meetings, marked by the group's mentor or the admin while the weeks run (0035)
+  const attOf = a => (a.card && a.card.attended) || [];
+  const strongAttSet = (app, m, on, fail, done) => YB.rpc('yb_strong_attend_set', { app_id: app, meeting: m, present: on }).then(x => {
+    if (!x.ok) return fail(x);
+    say(`${on ? 'سُجّل' : 'أُلغي'} الحضور: ${meetName(m)}.`); done();
+  });
+  function strongAttGrid(a, fkp, reload, fail) {
+    const att = attOf(a);
+    return h('div', { 'data-sa-att': a.id }, h('h5', { text: `حضور اللقاءين الأسبوعيين: ${att.length} من ${ST_MEETS} لقاءً` }),
+      h('div', { class: 'a-att', role: 'group', 'aria-label': 'حضور لقاءات البرنامج' }, Array.from({ length: ST_MEETS }, (_, i) => {
+        const m = i + 1, on = att.includes(m), fk = `${fkp}-att-${a.id}-${m}`;
+        return btn(String(m), on ? 'check' : null, on ? 'btn-primary' : 'btn-ghost', () => strongAttSet(a.id, m, !on, fail, () => reload(fk)),
+          { 'aria-pressed': String(on), 'aria-label': `حضور ${meetName(m)}`, title: meetName(m), 'data-fk': fk });
+      })));
+  }
   function strongMentorCard() {
     const el = h('section', { class: 'a-card a-prog a-tool-w', 'aria-labelledby': 'smc-h', 'data-strong-mentor': '', hidden: true });
-    const openSet = new Set();
+    const openSet = new Set(), regMeet = new Map();
     function load(focus, fresh) {
       progMine(fresh).then(r => {
         if (!r.ok || !r.data || !r.data.mentor) { el.hidden = true; return; }
@@ -3156,7 +3193,7 @@
             const rid = uid('f'), rating = h('input', { id: rid, maxLength: 120, value: p.rating || '', 'data-fk': 'sm-rating-' + p.id });
             const sums = (p.card && p.card.sums) || { total: 0 };
             return h('details', { class: 'a-plg-past', 'data-mmember': p.id, open: openSet.has(p.id), ontoggle: e => { if (e.target.open) openSet.add(p.id); else openSet.delete(p.id); } },
-              h('summary', { 'data-fk': 'sm-open-' + p.id }, h('span', { text: p.full_name }), ' ', chip(`${sums.total} / 240`, 'muted'), p.mentor_signed_at ? chip('الميثاق موقّع', 'ok') : null),
+              h('summary', { 'data-fk': 'sm-open-' + p.id }, h('span', { text: p.full_name }), ' ', chip(`${sums.total} / 240`, 'muted'), chip(`الحضور ${attOf(p).length} / ${ST_MEETS}`, 'muted'), p.mentor_signed_at ? chip('الميثاق موقّع', 'ok') : null),
               infoList([['العمر', p.age], ['الدراسة', studyOf(p)], ['واتساب', p.whatsapp, 1], ['رقم ولي الأمر', p.guardian_phone, 1], ['ملاحظات صحية', p.health_note]]),
               strongCardTable(p.card, p.rating),
               g.round_status === 'running' ? strongCardEditor(p, again, fail) : null,
@@ -3170,10 +3207,25 @@
                 YB.rpc('yb_strong_rating', { app_id: p.id, rating: rating.value }).then(x => { if (!x.ok) return fail(x, rating); say('حُفظ التقدير العام.'); again('sm-rating-' + p.id); });
               } }, fField('التقدير العام', rating, rid), h('div', { class: 'a-actions' }, submitBtn('احفظ التقدير', 'check'))));
           };
+          // the group register: pick the meeting, then mark who came (strong.txt week 3: «رصد الحضور المبكر ومعالجة أي غياب»)
+          const register = g => {
+            if (g.round_status !== 'running' || !g.members.length) return null;
+            const m = regMeet.get(g.id) || Math.max(1, ...g.members.flatMap(attOf));
+            const sid = uid('f'), sel = h('select', { id: sid, class: 'a-select', 'data-fk': 'sm-meet-' + g.id, onchange: e => { regMeet.set(g.id, Number(e.target.value)); load('sm-meet-' + g.id); } },
+              Array.from({ length: ST_MEETS }, (_, i) => h('option', { value: String(i + 1), selected: i + 1 === m, text: meetName(i + 1) })));
+            const here = g.members.filter(p => attOf(p).includes(m)).length;
+            return h('div', { 'data-sm-register': g.id }, h('h5', { text: 'سجلّ الحضور' }), fField('اللقاء', sel, sid),
+              h('p', { class: 'a-hint', 'data-sm-here': String(here), text: `حضر ${here} من ${g.members.length}. اضغط اسم المشارك لتسجيل حضوره أو إلغائه، وتابع الغائب برسالة أو اتصال.` }),
+              h('div', { class: 'a-att', role: 'group', 'aria-label': `حضور ${meetName(m)}` }, g.members.map(p => {
+                const on = attOf(p).includes(m), fk = `sm-reg-${g.id}-${p.id}`;
+                return btn(p.full_name, on ? 'check' : null, on ? 'btn-primary' : 'btn-ghost', () => { regMeet.set(g.id, m); strongAttSet(p.id, m, !on, fail, () => again(fk)); },
+                  { 'aria-pressed': String(on), 'data-fk': fk });
+              })));
+          };
           put(el, h('h3', { id: 'smc-h' }, icon('users'), h('span', { text: 'مجموعتي في «المؤمن القوي»' })),
-            h('p', { class: 'a-lead', text: 'أنت الموجّه التربوي (Mentor). تُمنح الدرجات أسبوعياً من 0 إلى 5 في كل محور (المجموع الأسبوعي 20 نقطة، والإجمالي 240 نقطة). أرقام الهواتف والملاحظات الصحية لك وللإدارة فقط.' }), msg,
+            h('p', { class: 'a-lead', text: 'أنت الموجّه التربوي (Mentor). تُمنح الدرجات أسبوعياً من 0 إلى 5 في كل محور (المجموع الأسبوعي 20 نقطة، والإجمالي 240 نقطة)، ويُسجَّل حضور اللقاءين الأسبوعيين (24 لقاءً). أرقام الهواتف والملاحظات الصحية لك وللإدارة فقط.' }), msg,
             gs.map(g => h('div', { class: 'a-prog-s', 'data-mgroup': g.id }, h('h4', {}, h('span', { text: g.name }), ' ', chip(PR_ROUND[g.round_status] || '', g.round_status === 'running' ? 'ok' : 'muted'), chip(`${g.members.length} / 10`, 'muted')),
-              g.round_status !== 'running' ? h('p', { class: 'a-hint', text: 'تُكتب بطاقات القوة حين تبدأ الأسابيع الاثنا عشر.' }) : null,
+              g.round_status !== 'running' ? h('p', { class: 'a-hint', text: 'تُكتب بطاقات القوة ويُسجَّل الحضور حين تبدأ الأسابيع الاثنا عشر.' }) : register(g),
               g.members.length ? g.members.map(p => row(g, p)) : h('p', { class: 'a-hint', text: 'لا مشاركين في مجموعتك بعد.' }))));
           el.hidden = false;
           if (focus) focusIn(el, focus);
@@ -3288,7 +3340,7 @@
   function strongDesk() {
     const el = h('section', { class: 'a-card a-adm a-tool-w a-prog', 'aria-labelledby': 'sdk-h', 'data-strong-desk': '', hidden: true });
     const openSet = new Set();
-    let filter = 'all';
+    let filter = 'all', month = 1;
     function load(focus) {
       YB.rpc('yb_strong_admin', {}).then(r => {
         if (!r.ok || !r.data) return;
@@ -3357,17 +3409,37 @@
                 ['المهارة المطلوبة', f.skill_goal], ['البريد', a.email, 1]]),
               live ? ivForm : null, decBtns, gsel ? fField('المجموعة', gsel, gsid) : null,
               a.status === 'accepted' ? [h('p', { class: 'a-hint', text: a.pledge_signed_at ? (a.mentor_signed_at ? 'وقّع المشارك والموجّه الميثاق.' : 'وقّع المشارك الميثاق، وبقي توقيع الموجّه.') : 'لم يوقّع المشارك الميثاق بعد.' }),
-                strongCardTable(a.card, a.rating), cur.status === 'running' ? strongCardEditor(a, f2 => load(f2), fail) : null] : null);
+                strongCardTable(a.card, a.rating), cur.status === 'running' ? [strongAttGrid(a, 'sa', load, fail), strongCardEditor(a, f2 => load(f2), fail)] : null] : null);
           };
           const list = apps.filter(a => filter === 'all' || a.status === filter);
           const accepted = apps.filter(a => a.status === 'accepted');
+          // attendance so far: the meetings up to the latest one marked for anyone
+          const meets = Math.max(0, ...accepted.flatMap(attOf));
+          const attPct = accepted.length && meets ? Math.round(accepted.reduce((n, a) => n + attOf(a).length, 0) / (accepted.length * meets) * 100) : null;
+          // strong.txt weeks 4 and 8 (and the close of week 12): «التقييم الشهري ... وتكريم الأكثر انضباطاً»
+          let monthBox = null;
+          if (accepted.length && cur.status === 'running') {
+            const msid = uid('f'), msel = h('select', { id: msid, class: 'a-select', 'data-fk': 'sm-month', onchange: e => { month = Number(e.target.value); load('sm-month'); } },
+              ST_MONTH.map((t, i) => h('option', { value: String(i + 1), selected: i + 1 === month, text: t })));
+            const top = accepted.map(a => ({ a, m: strongMonths(a.card)[month - 1] })).filter(r => r.m.att || r.m.weeks)
+              .sort((x, y) => y.m.att - x.m.att || y.m.s4 - x.m.s4 || y.m.total - x.m.total).slice(0, 5);
+            monthBox = h('div', { class: 'a-prog-s', 'data-sdk-month': '' }, h('h4', { text: 'التقييم الشهري وتكريم الأكثر انضباطاً' }),
+              h('p', { class: 'a-hint', text: 'يُرتَّب المقبولون بحضور لقاءات الشهر (8 لقاءات)، ثم بمحور «السلوك والانضباط»، ثم بمجموع بطاقة القوة في الشهر. الترتيب اقتراح، والتكريم قرار الفريق.' }),
+              fField('الشهر', msel, msid),
+              top.length ? h('ul', { class: 'a-tool-l', 'data-sdk-top': '' }, top.map((r, i) => h('li', { 'data-sdk-rank': r.a.id }, h('span', { text: `${i + 1}. ${r.a.form.full_name}` }),
+                h('b', { text: `الحضور ${r.m.att} / 8 · الانضباط ${r.m.weeks ? r.m.s4 : '—'} / 20 · البطاقة ${r.m.weeks ? r.m.total : '—'} / 80` })))) :
+                h('p', { class: 'a-hint', text: 'لا حضور ولا درجات مسجّلة في هذا الشهر بعد.' }),
+              top.length ? h('div', { class: 'a-actions' }, btn(`اطبع شهادات التقدير للأوائل (${Math.min(3, top.length)})`, 'award', 'btn-ghost',
+                () => printSheets(top.slice(0, 3).map(r => strongHonour(r.a.form.full_name, cur.title, month)), 'certs'), { 'data-fk': 'sm-honour' })) : null);
+          }
           const fsel = h('select', { class: 'a-select', 'aria-label': 'اعرض الطلبات', 'data-fk': 'sa-filter', onchange: e => { filter = e.target.value; load('sa-filter'); } },
             [['all', `الكل (${apps.length})`], ...Object.keys(SA_ADM).map(s => [s, `${SA_ADM[s]} (${count(s)})`])].map(([v, t]) => h('option', { value: v, selected: v === filter, text: t })));
           body = [
             h('ul', { class: 'a-tool-l', 'data-sdk-numbers': '' }, [['الطلبات', apps.length], ['بانتظار المقابلة أو القرار', count('submitted')], ['المقبولون', accepted.length],
-              ['قائمة الانتظار', count('waitlist')], ['المجموعات', groups.length], ['المقبولون بلا مجموعة', accepted.filter(a => !a.group_id).length]]
+              ['قائمة الانتظار', count('waitlist')], ['المجموعات', groups.length], ['المقبولون بلا مجموعة', accepted.filter(a => !a.group_id).length],
+              ...(cur.status === 'running' ? [['نسبة الحضور حتى الآن', attPct === null ? '—' : `${attPct}% (${meets} من ${ST_MEETS} لقاءً)`]] : [])]
               .map(([t, v]) => h('li', {}, h('span', { text: t }), h('b', { text: String(v) })))),
-            groupsBox,
+            groupsBox, monthBox,
             h('div', { class: 'a-prog-s', 'data-sdk-apps': '' }, h('h4', { text: 'الطلبات والمقابلات' }),
               h('p', { class: 'a-hint', text: 'دليل المقابلات السريعة (5 – 7 دقائق). قرار القبول (من 20 درجة): 20–15: قبول مباشر | 14–11: قائمة انتظار / قبول مشروط | أقل من 11: يُعتذر منه بلطف. الاقتراح لا يُلزم اللجنة.' }),
               h('p', {}, h('a', { href: 'strong.html#y-interview', text: 'أسئلة المقابلة وما تراقبه لجنة الفرز' })),

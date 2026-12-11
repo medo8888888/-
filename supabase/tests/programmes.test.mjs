@@ -43,6 +43,10 @@ await E.db.exec(M);
 await E.db.exec(M);
 ok(true, '0034 runs twice without error (idempotent)');
 ok(/^[\x00-\x7F]*$/.test(M), '0034 is ASCII only');
+const M35 = readMigration('0035_yb_strong_attendance.sql');
+await E.db.exec(M35);
+await E.db.exec(M35);
+ok(/^[\x00-\x7F]*$/.test(M35), '0035 (the attendance register) runs twice, ASCII only');
 const noIdx = (await E.db.query(`
   select c.conrelid::regclass::text t, a.attname col from pg_constraint c
     join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
@@ -175,11 +179,26 @@ eq(val(await rpc('mentor', 'yb_strong_rating', { app_id: appOf('s1'), rating: '�
 const m2 = val(await rpc('s1', 'yb_strong_mine')).app;
 ok(m2.pledge_signed_at && m2.mentor_signed_at && m2.rating === 'ممتاز ومنضبط', 'both signatures and the rating show on the participant\'s card');
 
+section('0035: the attendance of the two weekly meetings (24)');
+eq(m2.card.attended, [], 'the register starts empty');
+denied(await rpc('other', 'yb_strong_attend_set', { app_id: appOf('s1'), meeting: 1, present: true }), 'only the group\'s mentor (or the admin) takes attendance');
+denied(await rpc('s1', 'yb_strong_attend_set', { app_id: appOf('s1'), meeting: 1, present: true }), 'the participant does not mark themself');
+eq(val(await rpc('mentor', 'yb_strong_attend_set', { app_id: appOf('s1'), meeting: 25, present: true }))?.error, 'invalid_data', 'meetings 1-24');
+eq(val(await rpc('admin', 'yb_strong_attend_set', { app_id: appOf('s3'), meeting: 1, present: true }))?.error, 'not_accepted', 'only accepted participants');
+for (const m of [1, 2, 4, 2]) await rpc('mentor', 'yb_strong_attend_set', { app_id: appOf('s1'), meeting: m, present: true });
+eq(val(await rpc('admin', 'yb_strong_attend_set', { app_id: appOf('s1'), meeting: 3, present: true }))?.attended, 4, 'the admin too; marking twice counts once');
+eq(val(await rpc('mentor', 'yb_strong_attend_set', { app_id: appOf('s1'), meeting: 4, present: false }))?.attended, 3, 'an absence removes the meeting');
+eq(val(await rpc('s1', 'yb_strong_mine')).app.card.attended, [1, 2, 3], 'the participant sees the register with the card, in order');
+eq(val(await rpc('mentor', 'yb_strong_mentor')).flatMap(g => g.members).find(p => p.id === appOf('s1')).card.attended, [1, 2, 3], '…the mentor too');
+eq(val(await rpc('admin', 'yb_strong_admin')).apps.find(a => a.id === appOf('s1')).card.attended, [1, 2, 3], '…and the admin');
+eq((await rpc('anon', 'yb_strong_attend_set', { app_id: appOf('s1'), meeting: 5, present: true })).error ? 'refused' : 'ran', 'refused', 'a visitor cannot call it');
+
 section('withdrawing, the data download, deleting the account');
 eq(val(await rpc('s2', 'yb_strong_withdraw'))?.ok, true, 'a participant may withdraw');
 eq((await owner('select status, group_id from public.yb_strong_apps where id = $1', [appOf('s2')])).rows[0], { status: 'withdrawn', group_id: null }, '…and leaves the group');
 const dl = val(await rpc('s1', 'yb_my_data'));
 eq([dl.strong_programme?.length, dl.strong_programme?.[0]?.interview?.total, dl.strong_programme?.[0]?.card?.sums?.total], [1, 15, 37], 'the data download carries the form, the interview and the card');
+eq(dl.strong_programme?.[0]?.card?.attended, [1, 2, 3], '…and the attendance register');
 await owner('delete from public.profiles where id = $1', [U.s3.id]);
 eq((await owner('select count(*)::int n from public.yb_strong_apps where user_id = $1', [U.s3.id])).rows[0].n, 0, 'deleting the account deletes the form');
 
