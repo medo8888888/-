@@ -1,0 +1,98 @@
+# Yanabee: every push and pull request rebuilds the site and runs the whole test suite, so a change that breaks
+# something is caught before it reaches families. No secrets are used: the database tests run on an in-memory
+# Postgres (PGlite) and the browser tests use fake backends.
+name: Yanabee tests
+
+on:
+  push:
+    paths: ['site/yanabee/**', 'tools/yanabee/**', 'content/yanabee/**', 'supabase/**', 'worker/**', 'package.json', '.github/workflows/yanabee.yml']
+  pull_request:
+    paths: ['site/yanabee/**', 'tools/yanabee/**', 'content/yanabee/**', 'supabase/**', 'worker/**', 'package.json', '.github/workflows/yanabee.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: yanabee-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PLAYWRIGHT_VERSION: 1.63.0
+  PW_CHROMIUM: ''          # empty: the tests use the Chromium that "playwright install" put on the runner
+
+jobs:
+  backend:
+    name: Database (migrations, rules, functions)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm run test:backend
+
+  site:
+    name: Site (build, content, pages)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Playwright and Chromium
+        run: |
+          npm install -g playwright@${PLAYWRIGHT_VERSION}
+          playwright install --with-deps chromium
+      - name: Build the site
+        run: python3 tools/yanabee/build.py
+      - name: The committed site matches its sources
+        run: |
+          if ! git diff --quiet -- site/yanabee worker; then
+            echo "The built site differs from the committed one. Run: python3 tools/yanabee/build.py, then commit." >&2
+            git diff --stat -- site/yanabee worker >&2
+            exit 1
+          fi
+      - name: Every line of the documents is on the site
+        run: python3 tools/yanabee/check_content.py
+      - run: npm run test:yanabee
+
+  dashboard:
+    name: Dashboards (every role, fake backend)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Playwright and Chromium
+        run: |
+          npm install -g playwright@${PLAYWRIGHT_VERSION}
+          playwright install --with-deps chromium
+      - run: npm run test:account
+
+  tournament:
+    name: Tournament (engine and page)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Playwright and Chromium
+        run: |
+          npm install -g playwright@${PLAYWRIGHT_VERSION}
+          playwright install --with-deps chromium
+      - run: npm run test:engine
+      - run: npm run test:tournament

@@ -1,0 +1,96 @@
+/* strong.html — برنامج «المؤمن القوي» للشباب (tools/yanabee/page_strong.py). Builds on comp.css (axes, mstrip, flow). */
+
+/* hero: the quote and the four facts of the PDF's first box */
+.yh-visual{display:grid;gap:12px;align-content:start}
+.yh-proj{margin:0;font-weight:800;color:var(--head);font-size:1.05rem}
+.yh-quote{margin:0;padding:14px 16px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line);border-inline-start:4px solid var(--t5);font-family:var(--font-q);font-size:1.1rem;line-height:1.9;color:var(--ink)}
+.yh-quote p{margin:0}
+.yfacts{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.yf{display:grid;gap:2px;padding:12px 14px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line)}
+.yf-ic{color:var(--t5);display:inline-flex}
+.yf small{color:var(--muted);font-weight:700}
+.yf b{color:var(--head);line-height:1.6}
+
+/* 01 the mission */
+.ymission{margin:0 0 18px;padding:18px 20px;border-radius:var(--r-lg);background:color-mix(in oklab,var(--t5) 8%,var(--surface));border:1px solid color-mix(in oklab,var(--t5) 35%,var(--line))}
+.ymission h3{display:flex;gap:8px;align-items:center;margin:0 0 8px;color:var(--head);font-size:1.05rem}
+.ymission p{margin:0;line-height:2;font-size:1.08rem;color:var(--ink)}
+
+/* 02 the four axes */
+.yaxes{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.yax{display:grid;gap:8px;align-content:start;padding:18px;border-radius:var(--r-lg);background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--sc)}
+.yax .axis-ic{color:var(--sc)}
+.yax h3{margin:0;font-size:1.05rem;color:var(--head)}
+.yax-n{color:var(--sc)}
+.yax p{margin:0;line-height:1.85}
+.yax small{display:block;color:var(--muted);font-weight:700;font-size:.82rem}
+.yax-out{padding-top:8px;border-top:1px dashed var(--line)}
+
+/* 03 the twelve weeks: the three stages coloured as in the PDF */
+.ystages{margin:4px 0 14px}
+.yweeks tbody tr>th{background:color-mix(in oklab,var(--sc) 14%,var(--surface));white-space:nowrap}
+.yweeks .yw-none{color:var(--muted)}
+
+/* 04 the strength card: a sheet that prints on one page */
+.ycard{margin-top:6px;padding:20px;border-radius:var(--r-lg);background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-sm)}
+.yc-hdr{margin:0 0 10px;padding-bottom:8px;border-bottom:2px solid var(--t5);font-weight:800;color:var(--head)}
+.yc-fields,.yc-sigs{list-style:none;margin:10px 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px 18px}
+.yc-fields li,.yc-sigs li{display:flex;gap:8px;align-items:flex-end}
+.yc-fields span,.yc-sigs span{font-weight:700;white-space:nowrap}
+.yc-fields i,.yc-sigs i{flex:1;border-bottom:1px dotted var(--muted);min-height:1.4em}
+.ycard .tbl-wrap{overflow-x:auto}
+.yc-grid th,.yc-grid td{text-align:center;min-width:3.2em}
+.yc-grid .yc-note{min-width:9em}
+.yc-grid .yc-sum{color:var(--muted)}
+.yc-total th,.yc-total td{background:color-mix(in oklab,var(--sun) 18%,var(--surface));font-weight:800}
+.yc-pledge{margin-top:14px;padding:14px 16px;border-radius:var(--r);border:1px solid var(--line);background:var(--surface-2)}
+.yc-pledge h3{margin:0 0 6px;font-size:1rem;color:var(--head)}
+.yc-pledge p{margin:0;line-height:1.9}
+.yc-ftr{margin:12px 0 0;color:var(--muted);font-size:.85rem}
+/* the card stays a grid on phones (base.css turns other tables into cards there): it scrolls sideways in its box */
+.ycard .yc-grid{display:table;min-width:620px}
+.ycard .yc-grid thead{display:table-header-group}
+.ycard .yc-grid tbody{display:table-row-group}
+.ycard .yc-grid tfoot{display:table-footer-group}
+.ycard .yc-grid tr{display:table-row}
+.ycard .yc-grid th,.ycard .yc-grid td{display:table-cell}
+.ycard .yc-grid td::before{content:none}
+@media(max-width:640px){.yc-fields,.yc-sigs{grid-template-columns:1fr}.ycard{padding:14px}}
+
+/* 05–06 the letter and the ad: shown as written, copied with the blanks filled */
+.ycopy{margin:8px 0 4px;padding:16px 18px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line);border-inline-start:4px solid var(--sky)}
+.ycopy-t p{margin:0 0 8px;line-height:1.95}
+.ycopy .btns{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:6px 0 0}
+.ycopy-ok{color:var(--leaf);font-weight:700}
+.ycopy-note{margin:8px 0 0;color:var(--muted);font-size:.88rem;line-height:1.8}
+.yopen{display:inline-flex;gap:8px;align-items:center;margin:0 0 12px;padding:8px 14px;border-radius:999px;background:color-mix(in oklab,var(--leaf) 12%,var(--surface));border:1px solid color-mix(in oklab,var(--leaf) 40%,var(--line));font-weight:700;color:var(--ink)}
+.yopen.closed{background:var(--surface);border-color:var(--line);color:var(--muted)}
+.yopen-dot{width:10px;height:10px;border-radius:50%;background:var(--leaf);flex:none}
+.yopen.closed .yopen-dot{background:var(--muted)}
+.yopen[hidden]{display:none!important}
+.yform{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:10px}
+.yform li{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line);line-height:1.85}
+.yfm-n{flex:none;display:grid;place-items:center;width:2em;height:2em;border-radius:50%;background:var(--sky);color:#fff;font-weight:800}
+
+/* 07 the acceptance rule */
+.ydecide{margin-top:14px}
+.ydecide p{margin:0 0 8px}
+.ybands{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.yband{padding:12px 14px;border-radius:var(--r);font-weight:700;border:1px solid var(--line);line-height:1.7;color:var(--ink)}
+.yband.b1{background:color-mix(in oklab,var(--leaf) 14%,var(--surface));border-color:color-mix(in oklab,var(--leaf) 45%,var(--line))}
+.yband.b2{background:color-mix(in oklab,var(--sun) 16%,var(--surface));border-color:color-mix(in oklab,var(--sun) 45%,var(--line))}
+.yband.b3{background:var(--surface-2)}
+@media(max-width:640px){.ybands{grid-template-columns:1fr}.yfacts{grid-template-columns:1fr}}
+.y-proj{margin:8px auto 28px;text-align:center;color:var(--muted);font-size:.9rem}
+
+/* print: the whole page, or only the blank strength card (js/strong.js -> __yanabeePrintOnly('print-strong')) */
+@media print{
+  .ycopy .btns,.ycopy-note,[data-print-strong]{display:none!important}
+  body.print-strong>*:not(main){display:none!important}
+  body.print-strong main>*:not(#y-card){display:none!important}
+  body.print-strong #y-card>.wrap>*:not(.ycard){display:none!important}
+  .ycard{box-shadow:none;border:0;padding:0}
+  .ycard .yc-grid{min-width:0;width:100%}
+  .yc-grid th,.yc-grid td{border:1px solid #999;padding:5px 4px}
+  .yc-pledge{break-inside:avoid;background:none}
+}
