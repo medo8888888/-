@@ -1,9 +1,10 @@
 // Browser test of hover and scroll motion on every page: a pointer over a box moves it, boxes fade in one after the
 // other and none stays hidden, and nothing moves for people who turn motion off.   Run: node tools/yanabee/test-motion.mjs
 import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-const { chromium } = createRequire(import.meta.url)('playwright');
+const { chromium } = createRequire(import.meta.url)(path.join(process.env.NODE_PATH || execSync('npm root -g').toString().trim(), 'playwright'));
 const SITE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'site', 'yanabee');
 let bad = 0, n = 0;
 const check = (t, ok, x = '') => { n++; if (!ok) bad++; console.log((ok ? '  ok    ' : '  FAIL  ') + t + (ok ? '' : '  ' + x)); };
