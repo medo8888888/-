@@ -174,16 +174,59 @@ html[dir=ltr] svg[data-i=arrow-left],html[dir=ltr] svg[data-i=send]{transform:sc
 .a-ad-side{padding-top:46px!important}
 .a-ad-side .a-ad-img img,.a-ad-side .a-ad-img video{max-height:180px}
 
-/* ---- motion back (owner, 3 Dec 2026: "why did you remove some animation"): the flat colours stay, the movement
-   returns: a small lift on hover, the click ripple, the section dots, the number icons, the badge shine.
-   Everything here stops for people who turn motion off. */
+/* ---- motion (owner, 28 Dec 2026: "there is no hover and no animation"). Calm, but you can see it.
+   Cards that fade in on scroll end with .js .rv.in{transform:none}, which outranks a :hover transform: hover did
+   nothing on them. So hover moves with `translate` / `scale`, which that rule does not touch, and a fading card keeps
+   its own slow fade while hover answers at once. Everything here stops for people who turn motion off. */
 @media (prefers-reduced-motion:no-preference){
-  .btn,.card,.hp-door,.a-qa,.a-kpi,.a-card{transition:transform .18s ease,box-shadow .18s ease,background-color .18s ease,border-color .18s ease}
-  .btn:hover{transform:translateY(-1px)}
-  .btn:active{transform:translateY(0) scale(.98)}
-  .card:hover,.hp-door:hover,.a-qa:hover{transform:translateY(-2px);box-shadow:0 6px 16px -10px rgba(0,0,0,.25)!important}
-  .a-app.dash .a-kpi:hover{transform:translateY(-2px);box-shadow:0 8px 18px -12px rgba(0,0,0,.28)!important}
-  .a-kpi:hover .a-kpi-i{transform:rotate(-8deg) scale(1.1)}
+  :root{--lift:translate .28s cubic-bezier(.2,.7,.2,1),scale .28s cubic-bezier(.2,.7,.2,1),box-shadow .28s ease,border-color .28s ease,background-color .28s ease,color .2s ease}
+  .btn,.btn-sm,.chat-fab{transition:var(--lift)}
+  :is(a.chip,.op-idx,.tn-btn,.tn-tab,.tm-seg-tab,.ymission:not(.rv),.ytry:not(.rv),.ycard:not(.rv),.jr-panel){transition:var(--lift)}
+  .btn .i{transition:translate .28s cubic-bezier(.2,.7,.2,1)}
+  :is(.card,.a-card,.a-kpi,.a-qa,.hp-door,.pl-card,.tg-card,.doc,.fold,.paper,.road-step,.hprog,.try-card,.measure,.axis,.fact,.wk,.month,.icard,.phase,.gtile,.pcard,.entry,.jr-staff,.yax,.yband,.ybn-i,.tm-team,.tm-imp,.tm-inc,.op-aud,.op-chart,.op-lg,.op-br,.op-scen,.q-kpi,.q-goal,.q-card,.q-feat,.q-role,.q-tile,.q-step-c,.tn-card,.ln-stamp,.ln-pk,.ln-game,.consent,.tbl-wrap,.dp-ayah,.pc-quote,.ayah):not(.rv){transition:var(--lift)}
+  .js .rv{transition:opacity .75s var(--ease) var(--d,0s),transform .75s var(--ease) var(--d,0s),var(--lift)}
+  .js .rv{transform:translateY(26px)}
+  .js .rv.in{transform:none}
+  /* a heading's line draws itself when the section arrives */
+  .sec-head h2::after{content:"";display:block;width:64px;height:3px;border-radius:3px;margin-top:12px;background:var(--brand);scale:0 1;transform-origin:right center;transition:scale .8s .25s cubic-bezier(.2,.7,.2,1)}
+  html[dir=ltr] .sec-head h2::after{transform-origin:left center}
+  .sec-head.in h2::after,.sec-head:not(.rv) h2::after{scale:1 1}
+  .has-ch section[data-ch]:not(.is-open) header h2:has(.ch-btn)::after{scale:0 1;transition-delay:0s;transition-duration:.35s}
+  /* folds open softly */
+  :is(.doc,.fold,.paper)[open]>:not(summary){animation:mo-open .38s cubic-bezier(.2,.7,.2,1)}
+  :is(.doc,.fold,.paper)>summary>.i:last-child{transition:rotate .28s ease}
+  @keyframes mo-open{from{opacity:0;transform:translateY(-8px)}}
+  /* touch: a press answers under the finger */
+  :is(.btn,.btn-sm,.pl-card,.tg-card,.hp-door,.a-qa,.a-kpi,.q-tile,.try-card,.ln-pk,.ln-stamp,.chat-fab):active{scale:.97}
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover){
+  .btn:hover,.btn-sm:hover,.chat-fab:hover{translate:0 -3px;box-shadow:0 10px 20px -10px color-mix(in srgb,var(--brand) 60%,transparent)!important}
+  .btn:hover svg[data-i=arrow-left]{translate:-5px 0}
+  html[dir=ltr] .btn:hover svg[data-i=arrow-left]{translate:5px 0}
+  /* boxes you can open or press rise; boxes you only read rise a little */
+  :is(.card,.a-kpi,.a-qa,.hp-door,.pl-card,.tg-card,.try-card,.hprog,.q-tile,.tm-team,.ln-stamp,.ln-pk):hover{translate:0 -6px;box-shadow:0 18px 32px -18px rgba(4,40,44,.45)!important;border-color:var(--brand)!important}
+  :is(.doc,.fold,.paper,.road-step,.measure,.axis,.fact,.wk,.month,.icard,.phase,.gtile,.pcard,.entry,.yax,.ybn-i,.tm-imp,.tm-inc,.op-aud,.op-chart,.op-lg,.op-br,.op-scen,.q-kpi,.q-goal,.q-card,.q-feat,.q-role,.q-step-c,.consent):hover{translate:0 -3px;box-shadow:0 12px 24px -18px rgba(4,40,44,.4)!important;border-color:color-mix(in srgb,var(--brand) 55%,var(--line))!important}
+  :is(.fold,.doc,.paper)[open]:hover{translate:none}
+  .fold>summary:hover,.doc summary:hover,.paper summary:hover{color:var(--brand)}
+  .a-kpi-i{transition:rotate .28s ease,scale .28s ease}
+  .a-kpi:hover .a-kpi-i{rotate:-8deg;scale:1.12}
+  /* chapter titles, small links and tabs: what a long page shows first */
+  /* (nothing here moves the title: a moved button would become the frame of its own ::before and lose the full-row click area) */
+  section[data-ch]:not(.is-open) .ch-btn{transition:color .2s ease}
+  section[data-ch]:not(.is-open) .ch-btn:hover{color:var(--brand)}
+  section[data-ch]:not(.is-open) header:has(.ch-btn){transition:box-shadow .28s ease,background-color .28s ease}
+  section[data-ch]:not(.is-open) header:has(.ch-btn:hover){--t:color-mix(in srgb,var(--brand) 7%,transparent);background:var(--t);box-shadow:12px 0 0 var(--t),-12px 0 0 var(--t)}
+  .has-ch section[data-ch]:not(.is-open) header h2:has(.ch-btn:hover)::after{scale:1 1}
+  .ch-btn:hover::after{border-color:var(--brand);translate:0 4px}
+  :is(a.chip,.op-idx,.tn-btn,.tn-tab,.tm-seg-tab,.ymission,.ytry,.ycard,.jr-panel):hover{translate:0 -3px;border-color:var(--brand)!important}
+  a.chip:hover,.op-idx:hover{color:var(--brand)}
+  /* menu links: the line grows from the middle */
+  .nav-links a{position:relative}
+  .nav-links a:not(.current):not([aria-current])::after{content:"";position:absolute;inset-inline:10px;bottom:0;height:2px;background:var(--brand);scale:0 1;transition:scale .28s cubic-bezier(.2,.7,.2,1)}
+  .nav-links a:not(.current):not([aria-current]):hover::after{scale:1 1}
+  /* rows of a table answer the pointer */
+  .tbl-wrap tbody tr{transition:background-color .2s ease}
+  .tbl-wrap tbody tr:hover{background:color-mix(in srgb,var(--brand) 9%,transparent)}
 }
 
 /* the photos are wrapped in <picture> for their WebP copy; the wrapper takes no box */

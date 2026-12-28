@@ -11,9 +11,17 @@
   root.classList.add('js');
   const revealSel = '.rv, [data-ring], .tl, [data-reveal]';
   if ('IntersectionObserver' in window && !reduce) {
-    const io = new IntersectionObserver(entries => entries.forEach(e => {
-      if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
-    }), { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+    // Boxes that arrive together come in one after the other (unless the page set its own delay).
+    const io = new IntersectionObserver(entries => {
+      let n = 0;
+      entries.forEach(e => {
+        if (!e.isIntersecting) return;
+        const el = e.target;
+        if (!el.closest('.hero-home') && !getComputedStyle(el).getPropertyValue('--d')) el.style.setProperty('--d', Math.min(n++, 6) * 0.08 + 's');
+        el.classList.add('in');
+        io.unobserve(el);
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
     $$(revealSel).forEach(el => io.observe(el));
   } else {
     $$(revealSel).forEach(el => el.classList.add('in'));

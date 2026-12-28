@@ -82,7 +82,7 @@
       if (m) {
         mag = m;
         const r = m.getBoundingClientRect();
-        m.style.translate = `${((e.clientX - r.left - r.width / 2) * 0.16).toFixed(1)}px ${((e.clientY - r.top - r.height / 2) * 0.26).toFixed(1)}px`;
+        m.style.translate = `${((e.clientX - r.left - r.width / 2) * 0.16).toFixed(1)}px ${((e.clientY - r.top - r.height / 2) * 0.26 - 3).toFixed(1)}px`;
       }
 
       const h = t && t.closest('.hero');
