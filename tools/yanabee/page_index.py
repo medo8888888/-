@@ -53,6 +53,27 @@ def hero():
 </section>'''
 
 
+def facts():
+    """Six short facts under the hero, without crowding: six icons with short names, and one sentence at a time (the one
+    chosen). Radio buttons and CSS only, so it works without JavaScript and with the arrow keys."""
+    items = (
+        ('users', 'فرق صغيرة', 'من 5 إلى 7 أعضاء شاملًا القائد'),
+        ('flag', 'تحدٍّ كل أسبوع', 'مهمة ميدانية تخدم جمعية أو حيّاً'),
+        ('compass', 'سبعة مجالات', 'من القرآن والكشافة إلى التقنية والبيئة'),
+        ('user-check', 'قادة من الأقران', 'طلاب مدرَّبون يقودون من هم أصغر منهم'),
+        ('trophy', 'منافسة شريفة', 'نقاط ودوري بين الفرق، فيتعلّم الجميع التعاون'),
+        ('shield', 'للجميع وبأمان', 'مسارات لذوي الإعاقة وحماية لبيانات الأطفال'),
+    )
+    out = ''.join(
+        f'<input type="radio" name="hp-fact" id="hpf{k}" aria-describedby="hpf{k}-d"{" checked" if k == 1 else ""}>'
+        f'<label for="hpf{k}"><i>{ic(icn)}</i><b>{t(h)}</b></label><p id="hpf{k}-d">{t(d)}</p>'
+        for k, (icn, h, d) in enumerate(items, 1))
+    return f'''
+<section class="hp-facts">
+  <div class="wrap"><div class="hpf" role="radiogroup" aria-label="ينابيع في ست نقاط">{out}</div></div>
+</section>'''
+
+
 def comp_band():
     """The first competition (competition.txt), in plain words: live status, the key numbers, register and rules."""
     facts = (('12', 'فريقًا مستهدفًا'), ('5 إلى 7', 'أعضاء في الفريق'), ('60 إلى 84', 'مشاركًا متوقعًا'),
@@ -305,7 +326,7 @@ INTRO = f'''<div class="intro" id="intro" aria-hidden="true"><canvas class="intr
 
 
 def build():
-    body = (INTRO + hero() + news_strip() + how() + teams() + comp_band() + programmes() + ad_strip('home') + projects_strip() + library_strip()
+    body = (INTRO + hero() + facts() + news_strip() + how() + teams() + comp_band() + programmes() + ad_strip('home') + projects_strip() + library_strip()
             + quran() + try_it() + details() + side_ad()
             + cta(t(P.meta['title']), 'اسأل المساعد عن أي تفصيل، أو ابحث في الفرق والمحاور والمؤشرات.',
                   f'<button type="button" class="btn btn-primary" data-open-chat>{ic("sparkles")}<span>اسأل مساعد ينابيع</span></button>'

@@ -296,3 +296,26 @@ html.intro-on .hero-home .hero-visual{opacity:0;transition:none}
   .cb-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 .hero-photo .hp-inner{width:min(calc(100% - 2 * var(--gut,24px)),1100px);max-width:none;padding-inline:0}
+
+/* six short facts under the hero: icons with short names, and one sentence at a time (radio buttons, no script) */
+.hp-facts{padding-block:clamp(40px,5vw,60px) clamp(4px,1vw,16px)}
+.hpf{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0 12px;max-width:980px;margin-inline:auto;text-align:center}
+.hpf input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.hpf label{grid-row:1;display:grid;justify-items:center;align-content:start;gap:10px;padding:6px 4px 12px;cursor:pointer;color:var(--ink-2);border-radius:14px}
+.hpf label i{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--bg-2);color:var(--brand);transition:background .25s,color .25s}
+.hpf label i svg{width:22px;height:22px}
+.hpf label b{font:600 1rem/1.5 var(--font-h)}
+.hpf label:hover i{background:var(--line)}
+.hpf input:checked+label{color:var(--ink)}
+.hpf input:checked+label i{background:var(--brand);color:var(--on-brand)}
+.hpf input:focus-visible+label{outline:3px solid var(--accent);outline-offset:2px}
+.hpf p{grid-row:2;grid-column:1/-1;margin:14px 0 0;font-size:1.12rem;line-height:1.8;color:var(--ink-2);visibility:hidden;opacity:0;transition:opacity .3s}
+.hpf input:checked+label+p{visibility:visible;opacity:1}
+@media(max-width:700px){
+  .hpf{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .hpf label{grid-row:auto}
+  .hpf label b{font-size:.95rem}
+  .hpf p{grid-row:3;margin-top:6px;font-size:1.05rem}
+}
+@media(prefers-reduced-motion:reduce){.hpf p,.hpf label i{transition:none}}
+@media print{.hpf{display:block;text-align:start}.hpf label i{display:none}.hpf p{visibility:visible;opacity:1;margin:0 0 6px}}
