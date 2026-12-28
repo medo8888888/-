@@ -47,10 +47,14 @@ const M35 = readMigration('0035_yb_strong_attendance.sql');
 await E.db.exec(M35);
 await E.db.exec(M35);
 ok(/^[\x00-\x7F]*$/.test(M35), '0035 (the attendance register) runs twice, ASCII only');
+const M36 = readMigration('0036_yb_programme_life.sql');
+await E.db.exec(M36);
+await E.db.exec(M36);
+ok(/^[\x00-\x7F]*$/.test(M36), '0036 (the weekly steps, the graduation projects, the notebook) runs twice, ASCII only');
 const noIdx = (await E.db.query(`
   select c.conrelid::regclass::text t, a.attname col from pg_constraint c
     join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
-   where c.contype = 'f' and c.conrelid::regclass::text in ('yb_prog_rounds','yb_strong_groups','yb_strong_apps','yb_strong_cards','yb_lead_cands','yb_lead_evals')
+   where c.contype = 'f' and c.conrelid::regclass::text in ('yb_prog_rounds','yb_strong_groups','yb_strong_apps','yb_strong_cards','yb_lead_cands','yb_lead_evals','yb_strong_aims','yb_strong_projects','yb_lead_pages')
      and not exists (select 1 from pg_index i where i.indrelid = c.conrelid and i.indkey[0] = c.conkey[1])`)).rows;
 eq(noIdx, [], 'every foreign key of the new tables has an index');
 
@@ -63,13 +67,13 @@ for (const [k, r, n] of [['s1', 'member', 'عمر خالد الحسن'], ['s2', 
 const notes = async (who, kind) => (await owner('select data from public.yb_notifications where user_id = $1 and kind = $2 order by id', [U[who].id, kind])).rows.map((x) => x.data);
 
 section('privacy: the tables are closed, only yb_prog_public is open to visitors');
-for (const t of ['yb_prog_rounds', 'yb_strong_groups', 'yb_strong_apps', 'yb_strong_cards', 'yb_lead_cands', 'yb_lead_evals']) {
+for (const t of ['yb_prog_rounds', 'yb_strong_groups', 'yb_strong_apps', 'yb_strong_cards', 'yb_lead_cands', 'yb_lead_evals', 'yb_strong_aims', 'yb_strong_projects', 'yb_lead_pages']) {
   denied(await as('anon', `select * from public.${t}`), `a visitor cannot read ${t}`);
   denied(await as('s1', `select * from public.${t}`), `a signed-in account cannot read ${t} directly`);
 }
 denied(await rpc('anon', 'yb_strong_mine'), 'a visitor cannot call yb_strong_mine');
 denied(await rpc('anon', 'yb_strong_admin'), 'a visitor cannot call yb_strong_admin');
-eq(val(await rpc('anon', 'yb_prog_public')), { strong: null, leaders: null }, 'no round yet: the public sees nothing');
+eq(val(await rpc('anon', 'yb_prog_public')), { impact: null, strong: null, leaders: null }, 'no round yet: the public sees nothing');
 
 section('rounds: the admin opens «المؤمن القوي»');
 denied(await rpc('s1', 'yb_prog_round_save', { p: { kind: 'strong', title: 'الدفعة الأولى' } }), 'only the admin opens a round');
@@ -193,6 +197,44 @@ eq(val(await rpc('mentor', 'yb_strong_mentor')).flatMap(g => g.members).find(p =
 eq(val(await rpc('admin', 'yb_strong_admin')).apps.find(a => a.id === appOf('s1')).card.attended, [1, 2, 3], '…and the admin');
 eq((await rpc('anon', 'yb_strong_attend_set', { app_id: appOf('s1'), meeting: 5, present: true })).error ? 'refused' : 'ran', 'refused', 'a visitor cannot call it');
 
+section('0036: the week\'s step and the graduation project');
+const plan = { title: 'مكتبة المدخل', need: 'أطفال العمارة بلا كتب', idea: 'رفّ كتب مشترك في المدخل', plan: 'نجمع الكتب ثم نركّب الرفّ ثم نفتتحه', place: 'مدخل العمارة', on_date: '2099-04-20' };
+eq(val(await rpc('s1', 'yb_strong_aim_save', { week: 13, aim: 'جري عشر دقائق' }))?.error, 'invalid_data', 'weeks 1-12');
+eq(val(await rpc('s1', 'yb_strong_aim_save', { week: 2, aim: '  ' }))?.error, 'invalid_data', 'a step is written in words');
+eq(val(await rpc('s1', 'yb_strong_aim_save', { week: 2, aim: 'جري عشر دقائق كل صباح' }))?.ok, true, 'the participant sets a step for week 2');
+eq(val(await rpc('s1', 'yb_strong_aim_save', { week: 2, aim: 'جري عشر دقائق كل صباح', done: true }))?.ok, true, '…and marks it done');
+eq(val(await rpc('s1', 'yb_strong_mine')).app.card.aims, [{ aim: 'جري عشر دقائق كل صباح', done: true, week: 2 }], '…and reads it with the card');
+eq(val(await rpc('mentor', 'yb_strong_mentor')).flatMap(g => g.members).find(p => p.id === appOf('s1')).card.aims.length, 1, 'the mentor reads it');
+for (const w of ['other', 's3', 'mentor']) eq(val(await rpc(w, 'yb_strong_aim_save', { week: 1, aim: 'خطوة' }))?.error, 'not_running', `${w} is not a participant: no step`);
+ok((await rpc('anon', 'yb_strong_aim_save', { week: 1, aim: 'خطوة' })).error, 'a visitor cannot call it');
+eq(val(await rpc('s1', 'yb_strong_project_mine')), { project: null, can_edit: true }, 'no project yet, the group may write one');
+eq(val(await rpc('other', 'yb_strong_project_mine')), null, 'an account outside the programme has no project');
+eq(val(await rpc('other', 'yb_strong_project_save', { p: plan }))?.error, 'not_running', '…and cannot write one');
+eq(val(await rpc('s1', 'yb_strong_project_save', { p: { title: 'مكتبة المدخل', submit: true } }))?.error, 'project_incomplete', 'a plan is sent complete');
+eq(val(await rpc('s1', 'yb_strong_project_save', { p: { title: 'مكتبة المدخل' } }))?.status, 'draft', 'but a draft is kept');
+eq(val(await rpc('mentor', 'yb_strong_project_decide', { group_id: G1.id, status: 'approved' }))?.error, 'bad_step', 'a draft is not approved');
+eq(val(await rpc('s1', 'yb_strong_project_save', { p: { ...plan, on_date: 'غدًا' } }))?.error, 'invalid_data', 'a real date');
+eq(val(await rpc('s1', 'yb_strong_project_save', { p: { ...plan, submit: true } }))?.status, 'submitted', 'the group sends its plan');
+eq((await notes('mentor', 'strong_project_new')).map((d) => d.title), ['مكتبة المدخل'], 'the mentor is told');
+eq(val(await rpc('s1', 'yb_strong_project_save', { p: plan }))?.error, 'project_locked', 'a sent plan waits for the mentor');
+denied(await rpc('other', 'yb_strong_project_decide', { group_id: G1.id, status: 'approved' }), 'only the group\'s mentor or the admin decides');
+denied(await rpc('s1', 'yb_strong_project_decide', { group_id: G1.id, status: 'approved' }), 'the group does not approve itself');
+eq(val(await rpc('other', 'yb_strong_projects_list')), [], 'another account lists nothing');
+eq(val(await rpc('mentor', 'yb_strong_projects_list')).map((g) => [g.group, g.project.status]), [['مجموعة الفجر', 'submitted']], 'the mentor lists their groups');
+eq(val(await rpc('mentor', 'yb_strong_project_decide', { group_id: G1.id, status: 'returned' }))?.error, 'note_needed', 'sending back needs a reason');
+eq(val(await rpc('mentor', 'yb_strong_project_decide', { group_id: G1.id, status: 'returned', note: 'من يهتم بالرفّ بعد الافتتاح؟' }))?.ok, true, 'the mentor sends it back');
+eq(val(await rpc('s1', 'yb_strong_project_mine')).project.note, 'من يهتم بالرفّ بعد الافتتاح؟', 'the group reads the note');
+await rpc('s1', 'yb_strong_project_save', { p: { ...plan, submit: true } });
+eq(val(await rpc('admin', 'yb_strong_project_decide', { group_id: G1.id, status: 'approved' }))?.ok, true, 'the admin may approve too');
+eq((await notes('s1', 'strong_project')).map((d) => d.status), ['returned', 'approved'], 'the group is told each time');
+eq(val(await rpc('mentor', 'yb_strong_project_decide', { group_id: G1.id, status: 'done' }))?.error, 'no_result', 'no closing without a result');
+eq(val(await rpc('s1', 'yb_strong_project_save', { p: { result: 'قصير', people: 5, hours: 5 } }))?.error, 'invalid_data', 'the result in a sentence');
+eq(val(await rpc('s1', 'yb_strong_project_save', { p: { result: 'افتتحنا الرفّ وفيه خمسون كتابًا', people: 40, hours: 25 } }))?.ok, true, 'the group writes the result');
+eq(val(await rpc('anon', 'yb_prog_public')).impact, null, 'not public before the mentor confirms it');
+eq(val(await rpc('mentor', 'yb_strong_project_decide', { group_id: G1.id, status: 'done' }))?.ok, true, 'the mentor closes the project');
+eq(val(await rpc('anon', 'yb_prog_public')).impact, { hours: 25, people: 40, projects: 1 }, 'the public sees three numbers, no title and no name');
+eq(val(await rpc('s1', 'yb_strong_project_save', { p: { result: 'نص آخر بعد الإغلاق', people: 1, hours: 1 } }))?.error, 'project_locked', 'a closed project is read-only');
+
 section('withdrawing, the data download, deleting the account');
 eq(val(await rpc('s2', 'yb_strong_withdraw'))?.ok, true, 'a participant may withdraw');
 eq((await owner('select status, group_id from public.yb_strong_apps where id = $1', [appOf('s2')])).rows[0], { status: 'withdrawn', group_id: null }, '…and leaves the group');
@@ -251,6 +293,16 @@ eq(val(await rpc('admin', 'yb_lead_eval_save', { id: N3.id, week: 1, c1: 20, c2:
 for (const w of [1, 2, 3]) eq(val(await rpc('admin', 'yb_lead_attend_set', { id: N1.id, week: w, present: true }))?.attended, w, `attendance, meeting ${w}`);
 eq(val(await rpc('admin', 'yb_lead_attend_set', { id: N1.id, week: 2, present: true }))?.attended, 3, 'marking twice counts once');
 eq(val(await rpc('admin', 'yb_lead_attend_set', { id: N1.id, week: 3, present: false }))?.attended, 2, 'and can be undone');
+eq(val(await rpc('kid', 'yb_lead_page_save', { week: 1, task: 'x' }))?.error, 'invalid_data', '0036: a notebook page has a task');
+eq(val(await rpc('kid', 'yb_lead_page_save', { week: 1, task: 'قيادة فقرة التعارف', skill: 'الإصغاء' }))?.ok, true, 'Yusuf writes the page of week 1');
+eq(val(await rpc('kid', 'yb_lead_page_save', { week: 1, task: 'قيادة فقرة التعارف', role_done: 'قدت لعبة قصيرة', skill: 'الإصغاء', challenge: 'الوقت', next_step: 'أحضّر مؤقتًا' }))?.ok, true, '…and completes it');
+eq(val(await rpc('other', 'yb_lead_page_save', { week: 1, task: 'مهمة' }))?.error, 'not_running', 'only an accepted candidate has a notebook');
+eq(val(await rpc('admin', 'yb_lead_admin')).cands.find((c) => c.id === N1.id).pages, [{ task: 'قيادة فقرة التعارف', week: 1, skill: 'الإصغاء', challenge: 'الوقت', next_step: 'أحضّر مؤقتًا', role_done: 'قدت لعبة قصيرة' }], 'the supervisor reads it');
+eq(val(await rpc('admin', 'yb_lead_apply_set', { id: N1.id, week: 5, done: true }))?.error, 'invalid_data', 'week 5 is a course, not an application');
+eq(val(await rpc('admin', 'yb_lead_apply_set', { id: N1.id, week: 8, done: true }))?.applied, 1, 'the mini workshop is recorded');
+eq(val(await rpc('admin', 'yb_lead_apply_set', { id: N1.id, week: 3, done: true }))?.applied, 2, '…and the group task');
+eq(val(await rpc('admin', 'yb_lead_apply_set', { id: N1.id, week: 3, done: false }))?.applied, 1, 'and can be undone');
+denied(await rpc('kid', 'yb_lead_apply_set', { id: N1.id, week: 12, done: true }), 'the candidate does not record applications');
 eq(val(await rpc('admin', 'yb_lead_final', { id: N1.id, practical_ok: true, safety_ok: true, practical_note: 'قاد نشاطًا 40 دقيقة', medal: true })), { ok: true, score: 81, result: 'pass' },
   '81% + practical + safety -> pass');
 eq(val(await rpc('admin', 'yb_lead_final', { id: N2.id, practical_ok: true, safety_ok: true, medal: true })), { ok: true, score: 70, result: 'fail' }, '70% -> not yet (75% needed)');
@@ -259,6 +311,7 @@ const cs = (await owner('select full_name, result, medal from public.yb_lead_can
 eq(cs.find((c) => c.full_name === 'زيد محمود').medal, false, 'no medal without a pass');
 eq(cs.find((c) => c.full_name === 'يوسف علي حسن').medal, true, 'the medal for the one who passed');
 const lm = val(await rpc('kid', 'yb_lead_mine'));
+eq([lm.applied, lm.pages?.length], [[8], 1], 'Yusuf sees his applications and his pages');
 eq([lm.result, lm.medal, lm.evals.length, lm.attended], ['pass', true, 2, [1, 2]], 'Yusuf sees his result, medal, evaluations and attendance');
 ok(!('email' in lm), 'the candidate\'s own view has no e-mail column');
 eq((await notes('kid', 'lead_result')).map((d) => d.result), ['pass'], 'Yusuf is told his result');

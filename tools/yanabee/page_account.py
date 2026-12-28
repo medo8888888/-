@@ -9,7 +9,7 @@ import html as _html
 import json
 import re
 
-from core import COMP as C, ICONS, PAGE_LABEL, page, page_hero, t
+from core import COMP as C, ICONS, LEADERS, PAGE_LABEL, STRONG, page, page_hero, t
 
 PAGE = 'account.html'
 
@@ -46,6 +46,11 @@ def words():
         'lessons': txt(C['c-card']['cd5'].items[1].text),
         # judging (c-score, c-rubric): the score sentence and the tatbiq criteria, verbatim
         'scoreLine': txt(C['c-score'].paras[0]),
+        # the two programmes, week by week (strong.txt y-weeks, leaders.txt l-weeks) and the notebook's fields (l-notebook)
+        'strongHead': [txt(c) for c in STRONG['y-weeks'].table[0][1:]],
+        'strongWeeks': [['' if c.strip() == '—' else txt(c) for c in r[1:]] for r in STRONG['y-weeks'].table[1:]],
+        'leadWeeks': [[txt(c) for c in r[1:]] for m in LEADERS['l-weeks'].subs for r in m.table[1:]],
+        'leadFields': [[txt(c) for c in r] for r in LEADERS['l-practice']['l-notebook'].table[1:6]],
         'rubric': [[txt(r[0]), txt(r[1])] for r in C['c-score']['c-rubric'].table[1:-1]],
     }
 

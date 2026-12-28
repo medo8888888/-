@@ -107,7 +107,7 @@ html:not(.js) .mt{display:none!important}
   .mt{display:none!important}
   body.print-meeting-timer>*:not(main){display:none!important}
   body.print-meeting-timer main>*:not(#m-meeting){display:none!important}
-  body.print-meeting-timer #m-meeting>.wrap>*:not(#mt){display:none!important}
+  body.print-meeting-timer #m-meeting>.wrap>*:not(.ch-panel):not(#mt),body.print-meeting-timer #m-meeting .ch-panel>*:not(#mt){display:none!important}
   body.print-meeting-timer #m-meeting{padding:0!important;background:none!important}
   body.print-meeting-timer .mt{display:block!important;border:0;box-shadow:none;padding:0;margin:0;background:none}
   body.print-meeting-timer .mt>*:not(.mt-sum){display:none!important}

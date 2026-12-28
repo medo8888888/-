@@ -8,7 +8,7 @@ from core import COMP as C, PAGE_LABEL, btn, cta, ic, page, page_hero, plain, sp
 from features import assets
 import feat_ad_maker
 import feat_calendar_ics
-from docpage import STATUS, ayah, blocks_html, fold, head, node_html, sec, seg_bar
+from docpage import STATUS, ayah, blocks_html, chapters, fold, head, node_html, sec, seg_bar
 
 PAGE = 'competition.html'
 
@@ -28,9 +28,7 @@ def hero():
       <div class="ch-ayah"><span class="ch-sura">سورة الصف</span><p>{t(q)}</p></div>
       {STATUS}
     </div>'''
-    chips = [('#c-plan', 'المواعيد'), ('#c-axes', 'المحاور والتقييم'), ('#c-prizes', 'الجوائز'),
-             ('#c-league', 'لائحة الدوري'), ('#c-partner', 'الشراكة'), ('#c-ad', 'الإعلان'), ('#guide', 'دليل المنظِّمين'),
-             ('register.html', 'سجّل فريقك')]
+    chips = [('register.html', 'سجّل فريقك'), ('tournament.html', 'لوحة البطولة'), ('faq.html', 'الأسئلة الشائعة')]
     return page_hero(PAGE, t(C.meta['project']), t(C.meta['title']), t(C.meta['subtitle']), chips, visual, 'comp-hero')
 
 
@@ -104,20 +102,6 @@ def prizes():
     return sec('c-prizes', inner)
 
 
-def band():
-    return f'''
-<section class="sec reg-band">
-  <div class="wrap">
-    <div class="rb-card rv">
-      <div><span class="kicker">{ic('file-text')}سجّل فريقك</span>
-        <h2>5 إلى 7 أعضاء، وقائد، ورسوم 10 $ للفريق</h2>
-        <p>املأ الاستمارة على الموقع، واطبعها مع موافقات أولياء الأمور، ثم سلّمها لمسؤول التسجيل.</p></div>
-      <div class="btns">{btn('register.html', 'افتح استمارة التسجيل', 'file-text')}{btn('#c-league', 'اقرأ اللوائح أولًا', 'scale', 'btn-ghost')}</div>
-    </div>
-  </div>
-</section>'''
-
-
 def league():
     import feat_league_table, feat_match_day, feat_rule_finder  # features in this section (tools/yanabee/feat_*.py)
     n, r = C['c-league'], C['c-rules']
@@ -178,9 +162,19 @@ def build():
     buttons = (btn('register.html', 'سجّل فريقك', 'file-text') + btn('quran.html', 'مبادرة «حفظ، فهم، تطبيق»', 'book-open', 'btn-ghost')
                + btn('leaders.html', 'المرحلة الثانية: إعداد القادة', 'user-check', 'btn-ghost')
                + btn('faq.html', 'الأسئلة الشائعة', 'message', 'btn-ghost'))
-    body = (hero() + about() + plan() + terms() + axes() + prizes() + band() + league() + partner() + ad() + guide()
+    main = chapters(about() + terms() + plan() + axes() + prizes() + league() + partner() + ad() + guide(), {
+        'c-about': 'لماذا سورة الصف، وماذا تريد المسابقة أن تغيّر.',
+        'c-terms': 'عدد الفريق، والرسوم، والمواعيد الأساسية.',
+        'c-plan': 'من التسجيل إلى الحفل، وأضف المواعيد إلى تقويمك.',
+        'c-axes': 'ما المطلوب في كل محور، وكم نقطة له من 100.',
+        'c-prizes': 'المراكز الثلاثة وجوائز التميز.',
+        'c-league': 'فصول اللائحة، وباحث سريع عن الحكم، وأدوات يوم المباراة.',
+        'c-partner': 'للجهات الشريكة: الأدوار والملف والتقرير.',
+        'c-ad': 'إعلان جاهز تكتب عليه اسم جهتك وتطبعه.',
+        'guide': 'للإدارة والمشرفين: الترتيبات والمتابعة وبطاقة النشاط.'}, 'فصول المسابقة')
+    body = (hero() + main
             + cta(t(C.meta['title']), t(C['c-about'].paras[1]), buttons))
     desc = C['c-plan'].paras[0] + ' ' + C['c-plan']['c-target'].paras[0]
     fcss, fjs = assets(PAGE)
-    page(PAGE, PAGE_LABEL[PAGE], body, desc, css=('css/comp.css',) + fcss, js=('js/comp.js', 'js/yb-config.js', 'js/yb-api.js') + fjs)
+    page(PAGE, PAGE_LABEL[PAGE], body, desc, css=('css/comp.css', 'css/chapters.css') + fcss, js=('js/comp.js', 'js/yb-config.js', 'js/yb-api.js') + fjs)
     return PAGE

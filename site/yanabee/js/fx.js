@@ -122,7 +122,7 @@
 
   /* ---------------- section dots ---------------- */
   (() => {
-    if ($('.tm-aside, .q-aside')) return; // these pages already have their own side index
+    if ($('.tm-aside, .q-aside, [data-ch-bar]')) return; // these pages already have their own side index
     const secs = $$('main section[id]').map(s => ({ s, h: $('h2', s) })).filter(x => x.h);
     if (secs.length < 3 || secs.length > 9) return;
     const nav = document.createElement('nav');

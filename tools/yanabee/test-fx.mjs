@@ -32,9 +32,9 @@ console.log('home (index.html)');
   check('press makes a water ripple', await p.evaluate(() => !!document.querySelector('.fx-ripple')));
   // card tilt + glow
   // (the teams are a carousel now, so the tilt is checked on a «what is behind it» card)
-  await p.evaluate(() => document.querySelector('.pl-card').scrollIntoView({ block: 'center' }));
+  await p.evaluate(() => { document.getElementById('behind').open = true; document.querySelector('#behind .pl-card').scrollIntoView({ block: 'center' }); });
   await p.waitForTimeout(1200);
-  const card = await p.$('.pl-card');
+  const card = await p.$('#behind .pl-card');
   const b = await card.boundingBox();
   await p.mouse.move(b.x + b.width * 0.8, b.y + b.height * 0.25);
   await p.mouse.move(b.x + b.width * 0.82, b.y + b.height * 0.27);
@@ -61,7 +61,7 @@ console.log('home (index.html)');
 console.log('home loads without script errors');
 {
   const { ctx, p, errs } = await open('index.html');
-  await p.evaluate(() => document.querySelector('#road').scrollIntoView({ block: 'center' }));
+  await p.evaluate(() => (document.getElementById('road').open = true, document.querySelector('#road')).scrollIntoView({ block: 'center' }));
   await p.waitForTimeout(2200);
   check('roadmap numbers count up to the document numbers', await p.evaluate(() => [...document.querySelectorAll('#road [data-to]')].map(e => e.textContent.trim()).join() === '1,000,100'));
   check('no script errors', errs.length === 0, errs.join(' | '));
@@ -72,9 +72,9 @@ console.log('select text -> ask, section dots, theme reveal');
 {
   const { ctx, p, errs } = await open('index.html');
   check('section dots exist on wide screens', await p.evaluate(() => getComputedStyle(document.querySelector('.fx-dots')).display === 'flex' && document.querySelectorAll('.fx-dots a').length >= 4));
-  await p.evaluate(() => document.querySelector('.fx-dots a:nth-child(4)').click());
+  await p.evaluate(() => document.querySelector('.fx-dots a[href="#programmes"]').click());
   await p.waitForTimeout(1300);
-  check('a dot jumps to its section and turns current', await p.evaluate(() => document.querySelector('.fx-dots a.current') && document.querySelector('.fx-dots a.current').getAttribute('href') === '#behind'),
+  check('a dot jumps to its section and turns current', await p.evaluate(() => document.querySelector('.fx-dots a.current') && document.querySelector('.fx-dots a.current').getAttribute('href') === '#programmes'),
     await p.evaluate(() => (document.querySelector('.fx-dots a.current') || {}).outerHTML));
   await p.evaluate(() => document.querySelector('.how-step p').scrollIntoView({ block: 'center', behavior: 'instant' }));
   await p.waitForTimeout(900);
@@ -117,7 +117,7 @@ console.log('teams hub, operations donut, Quran verse');
   check('verse is split into words', await q.p.evaluate(() => document.querySelectorAll('.verse .fx-w').length > 10));
   const text = await q.p.evaluate(() => document.querySelector('.verse').textContent.replace(/\s+/g, ' ').trim());
   check('verse text is unchanged by the split', text.includes('وَمَا كَانَ الْمُؤْمِنُونَ') && text.includes('يَحْذَرُونَ'), text.slice(0, 60));
-  await q.p.evaluate(() => document.querySelector('.q-frame').scrollIntoView({ block: 'center' }));
+  await q.p.evaluate(() => { document.querySelector('#intro .ch-btn').click(); document.querySelector('.q-frame').scrollIntoView({ block: 'center' }); });
   await q.p.waitForTimeout(3500);
   check('verse words end fully visible', await q.p.evaluate(() => [...document.querySelectorAll('.verse .fx-w')].every(w => getComputedStyle(w).opacity === '1')));
   check('no script errors (quran)', q.errs.length === 0, q.errs.join(' | '));
@@ -129,8 +129,8 @@ console.log('reduced motion + touch stay calm');
   const { ctx, p, errs } = await open('index.html', { reducedMotion: 'reduce' });
   await p.click('.hero-sub');
   check('reduced motion: no ripple', await p.evaluate(() => !document.querySelector('.fx-ripple')));
-  await p.evaluate(() => document.querySelector('.pl-card').scrollIntoView({ block: 'center' }));
-  const c = await p.$('.pl-card');
+  await p.evaluate(() => { document.getElementById('behind').open = true; document.querySelector('#behind .pl-card').scrollIntoView({ block: 'center' }); });
+  const c = await p.$('#behind .pl-card');
   const b = await c.boundingBox();
   await p.mouse.move(b.x + 40, b.y + 40); await p.mouse.move(b.x + 60, b.y + 60);
   check('reduced motion: no tilt', await c.evaluate(el => el.style.transform === ''));

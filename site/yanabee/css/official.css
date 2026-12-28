@@ -28,6 +28,15 @@
 /* ---- cards: a thin border, no shadow, small corners */
 .a-card,.card,.pl-card,.how-step,.try-card,.qp-card,.road-step,.q-card,.cb-card,.doc-sec,.ybn-i,.ybt-i,.ybad-c,.tg-card,.tn-card{box-shadow:none!important}
 
+/* ---- one accent colour: no rainbow of coloured edges on the cards */
+.axis,.pl-grid .pl-card{border-block-start:1px solid var(--line)!important}
+/* the dark panels: one flat deep green, no gradients or glowing blobs */
+.cta-bg{display:none!important}
+.cta-card,.rb-card,.ch-ayah{background:#0b3f3a!important;box-shadow:none!important}
+.ch-ayah::before{display:none!important}
+.rb-card .btn-ghost{background:transparent!important;border-color:rgba(255,255,255,.7)!important;color:#fff!important}
+.rb-card .kicker,.q-card .kicker{color:#a9e4da!important}
+
 /* ---- decorative icon boxes beside titles go; the words carry the meaning */
 .pl-ic,.how-ic,.try-ic,.qp-ic,.measure-ic,.doc-ic,.hp-ic,.tg-ic{display:none!important}
 .sec-head .i,.ybn-h .i{display:none!important}

@@ -21,6 +21,7 @@ async function open(opts = {}, { blockStorage = false, keepCtx = null, js = true
   const { viewport = { width: 1280, height: 900 }, ...rest } = opts;
   const ctx = keepCtx || await browser.newContext({ viewport, reducedMotion: 'reduce', javaScriptEnabled: js, acceptDownloads: true, ...rest });
   const p = await ctx.newPage();
+  await p.addInitScript(() => addEventListener('DOMContentLoaded', () => { const b = document.querySelector('[data-ch-all]'); if (b) b.click(); }));   // the chapters open (test-chapters.mjs tests them closed)
   const errs = [];
   p.on('pageerror', e => { errs.push(e.message); allErrs.push(e.message); });
   p.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_FAILED|net::/.test(m.text())) { errs.push(m.text()); allErrs.push(m.text()); } });
@@ -263,7 +264,7 @@ console.log('partner-kit');
 {
   const { ctx, p, errs } = await open();
   check('c-p-goal, kit, c-p-after in order; obligations not rendered twice', await p.evaluate(() => {
-    const w = document.querySelector('#c-partner .wrap'); const kids = [...w.children].map(c => c.id || c.className);
+    const w = document.querySelector('#c-partner .ch-panel'); const kids = [...w.children].map(c => c.id || c.className);
     return kids.indexOf('c-p-goal') < kids.indexOf('pk') && kids.indexOf('pk') < kids.indexOf('c-p-after') && document.querySelectorAll('#c-partner #c-p-partner').length === 1; }));
   check('8 + 6 checklist items, verbatim', (await p.$$eval('[data-tick=p]', a => a.length)) === 8 && (await p.$$eval('[data-tick=y]', a => a.length)) === 6
     && (await p.$$eval('[data-tick=p]', a => a[6].nextElementSibling.textContent)) === 'تقديم ملاحظات تربوية وتقرير متابعة مختصر كل أسبوعين وفق نموذج موحد، مع مراعاة خصوصية الطلاب.');

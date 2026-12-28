@@ -10,6 +10,7 @@ import re
 import art
 import feat_halaqa_council
 import feat_student_week
+from docpage import chapters
 from core import (PLATFORM as P, QURAN as Q, SEC_ICON, btn, cta, ic, logo, page, paren, short,
                   split_kicker, strip_colon, svg, t, table_html)
 from features import assets
@@ -436,6 +437,20 @@ def build():
                + f'<button type="button" class="btn btn-ghost" data-open-chat>{ic("sparkles")}<span>اسأل عن المبادرة</span></button>')
     sections = (s_intro() + s_goals() + s_a1() + s_a2() + s_a3() + s_a4() + s_a5() + s_a6()
                 + s_a7() + s_a8() + s_a9() + s_a10() + s_a11())
+    sections = chapters(sections, {
+        'intro': 'لماذا هذه المبادرة، وما الذي يميّزها.',
+        'goals': 'ما الذي نريد أن يتغيّر.',
+        'a1': 'جلسة يومية قصيرة، من آية إلى ثلاث.',
+        'a2': 'من التلاوة إلى المعنى، ثم إلى القيمة.',
+        'a3': 'أدوار الفريق، وكيف تتداور القيادة.',
+        'a4': 'مهمة كل أسبوع، ومبادرات تخدم الناس.',
+        'a5': 'تطبيق يذكّر ويلخّص ويتابع.',
+        'a6': 'المحتوى، والمخاطبة، والشراكات.',
+        'a7': 'كيف يبقى الأثر بعد المبادرة.',
+        'a8': 'من يدير، وكيف نتابع.',
+        'a9': 'من أين يأتي التمويل، وكيف يستمر.',
+        'a10': 'جوائز الأسبوع والشهر والسنة.',
+        'a11': 'ثلاثة مستويات وتسعة مؤشرات.'}, 'محاور المبادرة وما قبلها')
     body = f'''{hero()}
 <div class="wrap q-layout">
   {axis_nav()}
@@ -445,5 +460,5 @@ def build():
 {cta(t(t1.title), t(t1.items[1].body), buttons)}'''
     # page() runs title/description through plain() (quotes curled, escaped).
     fcss, fjs = assets(PAGE)
-    page(PAGE, Q.meta['title'], body, Q['intro'].paras[-1], css=('css/quran.css',) + fcss, js=('js/quran.js',) + fjs)
+    page(PAGE, Q.meta['title'], body, Q['intro'].paras[-1], css=('css/quran.css', 'css/chapters.css') + fcss, js=('js/quran.js',) + fjs)
     return PAGE

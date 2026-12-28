@@ -27,6 +27,7 @@ async function open(opts = {}) {
   const { viewport = { width: 1280, height: 900 }, block = false, clock = null, init = null, js = true, ...rest } = opts;
   const ctx = await browser.newContext({ viewport, reducedMotion: 'reduce', javaScriptEnabled: js, acceptDownloads: true, ...rest });
   const p = await ctx.newPage();
+  await p.addInitScript(() => addEventListener('DOMContentLoaded', () => { const b = document.querySelector('[data-ch-all]'); if (b) b.click(); }));   // the chapters open (test-chapters.mjs tests them closed)
   const errs = [];
   p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|fonts\.g/.test(m.text())) errs.push(m.text()); });
@@ -69,7 +70,7 @@ console.log('no JavaScript: the three tools stay hidden, the regulation stays re
   for (const id of ['#rule-finder', '#league-table', '#match-day']) check(`no-JS: ${id} not shown`, !(await visible(p, id)));
   check('no-JS: chapter lg4 text present', (await p.textContent('#lg4')).includes('بطاقتان صفراوان في مباراة'));
   const order = await p.evaluate(() => {
-    const ids = [...document.querySelectorAll('#c-league .wrap > *')].map(e => e.id || e.className.split(' ')[0]);
+    const ids = [...document.querySelectorAll('#c-league .wrap > header, #c-league .ch-panel > *')].map(e => e.id || e.className.split(' ')[0]);
     return ids;
   });
   const i = k => order.indexOf(k);

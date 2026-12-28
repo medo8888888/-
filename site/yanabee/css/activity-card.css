@@ -126,7 +126,7 @@
   body.print-activity-card>*:not(main){display:none!important}
   body.print-activity-card main>*:not(#guide){display:none!important}
   body.print-activity-card #guide{padding:0;background:none}
-  body.print-activity-card #guide .wrap>*:not(.ac){display:none!important}
+  body.print-activity-card #guide .wrap>*:not(.ch-panel):not(.ac),body.print-activity-card #guide .ch-panel>*:not(.ac){display:none!important}
   body.print-activity-card .ac{display:block!important;margin:0;padding:0;border:0;box-shadow:none;background:none}
   body.print-activity-card .ac>*:not(.ac-print){display:none!important}
   body.print-activity-card .ac-print{display:block!important;color:#000;font-size:10.5pt;line-height:1.55}

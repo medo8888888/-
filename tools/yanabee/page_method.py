@@ -4,7 +4,7 @@ Content words come from METHOD via t(); layout and visual labels are UI chrome.
 """
 from core import METHOD as M, PAGE_LABEL, btn, cta, ic, page, page_hero, plain, strip_colon, t
 from features import assets
-from docpage import ayah, blocks_html, head, num, sec, seg_bar
+from docpage import ayah, blocks_html, head, num, sec, seg_bar, chapters
 import feat_meeting_timer
 import feat_pledge_cards
 import feat_publish_check
@@ -18,8 +18,7 @@ def hero():
     q = [b for k, b in M['m-intro'].blocks if k == 'quote'][0]
     visual = f'<div class="ch-visual rv"><div class="ch-ayah"><span class="ch-sura">سورة الصف</span><p>{t(q)}</p></div>' \
              f'<p class="ch-words"><b>حفظ</b><b>فهم</b><b>تطبيق</b></p></div>'
-    chips = [('#m-fields', 'مجالات التطبيق'), ('#m-phases', 'المراحل'), ('#m-workshop', 'ورشة الفعل لا القول'),
-             ('#m-meeting', 'اللقاء الأسبوعي'), ('#m-showcase', 'عرض الفريق'), ('#m-impact', 'قياس الأثر')]
+    chips = []
     return page_hero(PAGE, t(M.meta['project']), t(M.meta['title']), t(M.meta['subtitle']), chips, visual, 'comp-hero')
 
 
@@ -99,15 +98,27 @@ def build():
     w = M['m-workshop']
     buttons = (btn('competition.html', 'المسابقة الأولى: سورة الصف', 'trophy') + btn('quran.html', 'مبادرة «حفظ، فهم، تطبيق»', 'book-open', 'btn-ghost')
                + btn('leaders.html', 'المرحلة الثانية: إعداد القادة', 'user-check', 'btn-ghost'))
-    body = (hero() + intro()
+    main = (intro()
             + cards('m-fields', [(a, b) for a, b in f.table[1:]], FIELD_ICON, alt=True)
             + phases().replace(' alt"', '"', 1)
             + cards('m-workshop', [(strip_colon(it.label), it.body) for it in w.items], None, 'axes four', alt=True)
             + feat_pledge_cards.html(FIELD_ICON)  # feature pledge-cards: the pledge, charter and follow-up cards of m-workshop/m-meeting
             + cards('m-roles', [(a, b) for a, b in r.table[1:]], ['cap', 'flag', 'image', 'home'])
-            + meeting() + media() + showcase() + impact()
+            + meeting() + media() + showcase() + impact())
+    main = chapters(main, {
+        'm-intro': 'كيف تتحول الآية إلى سلوك يُرى.',
+        'm-fields': 'أين نطبّق ما حفظناه.',
+        'm-phases': 'الأسابيع مقسّمة إلى مراحل، وهدف كل مرحلة.',
+        'm-workshop': 'خطوات الورشة، من الآية إلى الفعل.',
+        'pledge': 'بطاقات التعهد والميثاق والمتابعة، تملؤها وتطبعها.',
+        'm-roles': 'من يفعل ماذا في الفريق.',
+        'm-meeting': 'برنامج اللقاء دقيقةً بدقيقة، ومؤقّت يديره معك.',
+        'm-media': 'كيف نوثّق وننشر بأمان.',
+        'm-showcase': 'مثال على ما يعرضه كل فريق.',
+        'm-impact': 'المؤشرات، والخصوصية، وفحص ما قبل النشر.'}, 'فصول المنهجية')
+    body = (hero() + main
             + cta(t(M.meta['title']), t(M['m-intro'].paras[1]), buttons))
     desc = M['m-intro'].paras[1]
     fcss, fjs = assets(PAGE)
-    page(PAGE, PAGE_LABEL[PAGE], body, desc, css=('css/comp.css',) + fcss, js=fjs)
+    page(PAGE, PAGE_LABEL[PAGE], body, desc, css=('css/comp.css', 'css/chapters.css') + fcss, js=fjs)
     return PAGE

@@ -246,7 +246,7 @@
   body.print-match-day>*:not(main){display:none!important}
   body.print-match-day main>*:not(#c-league){display:none!important}
   body.print-match-day #c-league{padding:0;background:none}
-  body.print-match-day #c-league>.wrap>*:not(#match-day){display:none!important}
+  body.print-match-day #c-league>.wrap>*:not(.ch-panel):not(#match-day),body.print-match-day #c-league .ch-panel>*:not(#match-day){display:none!important}
   body.print-match-day #match-day{display:block!important;margin:0;padding:0;border:0;box-shadow:none;background:none}
   body.print-match-day #match-day>*:not(.md-tabs){display:none!important}
   body.print-match-day .md-tabs>*:not(.md-panels){display:none!important}

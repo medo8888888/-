@@ -908,3 +908,25 @@ ul.a-ad-l{list-style:none;margin:0;padding:0;display:grid;gap:10px;min-height:0}
 .a-att{display:flex;flex-wrap:wrap;gap:6px;margin-block:6px}
 .a-att .btn{min-width:44px;justify-content:center}
 .a-pg-info li b{white-space:normal;overflow-wrap:anywhere}
+
+/* 0036: this week in a programme, the team's graduation project */
+.a-week,.a-pj{margin-block:14px;padding:16px;border-radius:var(--r);background:var(--surface-2);border:1px solid var(--line)}
+.a-pj[hidden]{display:none}
+.a-wk-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.a-prog .a-wk-h h5{margin:0;font-size:1.15rem;color:var(--head)}
+.a-wk-dots{display:flex;gap:5px;margin:10px 0 14px}
+.a-wk-dots i{flex:1;height:7px;border-radius:4px;background:var(--line-2)}
+.a-wk-dots .past{background:color-mix(in oklab,var(--brand) 45%,var(--surface))}
+.a-wk-dots .on{background:var(--brand)}
+.a-wk-l{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px 20px}
+.a-wk-l li{display:grid;gap:1px;line-height:1.7}
+.a-wk-l small{color:var(--muted);font-weight:700}
+.a-wk-bars{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:8px}
+.a-wk-bars li{display:grid;grid-template-columns:8.5em 1fr 4em;align-items:center;gap:10px}
+.a-wk-bars i{height:10px;border-radius:5px;background:linear-gradient(var(--brand),var(--brand)) no-repeat right/var(--v) 100% var(--line-2)}
+[dir=ltr] .a-wk-bars i{background-position:left}
+.a-wk-bars b{font-variant-numeric:tabular-nums;text-align:end}
+.a-pj-t{margin:8px 0 4px;font-size:1.1rem;color:var(--head)}
+.a-pj-note{margin:8px 0;padding:10px 14px;border-radius:var(--r);background:color-mix(in oklab,var(--sun) 16%,var(--surface))}
+.a-prog .a-f+.a-actions{margin-block-start:12px}
+.a-prog form+.a-tablewrap{margin-block-start:14px}

@@ -152,7 +152,7 @@ def html(field_icons):
       </div>'''
     blob = json.dumps(D, ensure_ascii=False).replace('</', '<\\/')
     return f'''
-<div class="sec pl-sec" id="pledge" role="region" aria-labelledby="pl-h">
+<section class="sec pl-sec" id="pledge" aria-labelledby="pl-h">
   <div class="wrap">
     <header class="sec-head rv"><div><span class="kicker">{ic('hand-heart')}ملحق المنهجية · أداة</span>
       <h2 id="pl-h">بطاقات الوعد والميثاق والمتابعة</h2>
@@ -183,4 +183,4 @@ def html(field_icons):
     <div class="print-area pl-print" id="pl-print" aria-hidden="true"></div>
     <script type="application/json" id="pl-data">{blob}</script>
   </div>
-</div>'''
+</section>'''

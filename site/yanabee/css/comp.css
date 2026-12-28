@@ -306,7 +306,7 @@
   body.print-consent main>.print-area{display:block!important}
   .print-area .consent{box-shadow:none;border:1px solid #999;break-after:page;margin:0 auto 12mm}
   body.print-poster main>*:not(#c-ad){display:none!important}
-  body.print-poster #c-ad>.wrap>*:not(.poster){display:none!important}
+  body.print-poster #c-ad>.wrap>*:not(.ch-panel):not(.poster),body.print-poster #c-ad .ch-panel>*:not(.poster){display:none!important}
   .f input,.f select,.f textarea,.mtable input{border:0;border-bottom:1px dotted #777;border-radius:0;background:none;min-height:0;padding:4px 2px}
   .fpart{box-shadow:none;border:1px solid #bbb;break-inside:avoid}
 }

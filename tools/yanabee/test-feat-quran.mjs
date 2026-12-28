@@ -32,6 +32,7 @@ async function open(opts = {}) {
   const { viewport = { width: 1280, height: 900 }, block = false, js = true, storageInit = null, ...rest } = opts;
   const ctx = opts.ctx || await browser.newContext({ viewport, reducedMotion: 'reduce', javaScriptEnabled: js, acceptDownloads: true, ...rest });
   const p = await ctx.newPage();
+  await p.addInitScript(() => addEventListener('DOMContentLoaded', () => { const b = document.querySelector('[data-ch-all]'); if (b) b.click(); }));   // the chapters open (test-chapters.mjs tests them closed)
   const errs = [], net = [];
   p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_FAILED|net::/.test(m.text() + ((m.location() && m.location().url) || ''))) errs.push(m.text()); });
@@ -435,6 +436,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
   const p = await ctx.newPage();
+  await p.addInitScript(() => addEventListener('DOMContentLoaded', () => { const b = document.querySelector('[data-ch-all]'); if (b) b.click(); }));   // the chapters open (test-chapters.mjs tests them closed)
   await p.route('**/fonts.g*/**', r => r.abort());
   await p.addInitScript(() => { try { sessionStorage.setItem('yb-intro', '1'); } catch (e) { /* blocked */ } });
   await p.goto(URL_Q + '#a1'); await p.waitForTimeout(800);

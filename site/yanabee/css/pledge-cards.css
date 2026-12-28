@@ -148,7 +148,7 @@ fieldset.pl-step>.pl-other{margin-top:10px}
   body[class*=print-pledge-] main{padding:0!important;margin:0!important}
   body[class*=print-pledge-] #pledge{padding:0!important;margin:0!important;background:none!important}
   body[class*=print-pledge-] #pledge>.wrap{max-width:none;padding:0;margin:0}
-  body[class*=print-pledge-] #pledge>.wrap>*:not(.print-area){display:none!important}
+  body[class*=print-pledge-] #pledge>.wrap>*:not(.ch-panel):not(.print-area),body[class*=print-pledge-] #pledge .ch-panel>*:not(.print-area){display:none!important}
   body[class*=print-pledge-] #pledge .print-area{display:block!important}
 
   .pl-sheet{page:pledge;display:grid;width:194mm;height:280mm;gap:0;break-after:page;break-inside:avoid;color:#000}

@@ -15,6 +15,7 @@ const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM 
 async function open(f, opts = {}, ctxIn = null) {
   const ctx = ctxIn || await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference', ...opts });
   const p = await ctx.newPage();
+  await p.addInitScript(() => addEventListener('DOMContentLoaded', () => { const b = document.querySelector('[data-ch-all]'); if (b) b.click(); }));   // the chapters open (test-chapters.mjs tests them closed)
   const errs = [];
   p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_FAILED|net::/.test(m.text())) errs.push(m.text()); });

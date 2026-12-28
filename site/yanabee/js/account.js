@@ -2908,6 +2908,8 @@
     confirm_mismatch: 'العنوان الذي كتبته لا يطابق عنوان الدفعة.', group_full: 'المجموعة ممتلئة: 10 مشاركين على الأكثر.', no_account: 'لا يوجد حساب بهذا البريد. اطلب منه إنشاء حساب في الموقع أولًا.',
     duplicate: 'موجود من قبل في هذه الدفعة.', participant_first: 'يوقّع المشارك الميثاق أولًا، ثم الموجّه.', no_evals: 'اكتب تقييمًا أسبوعيًا واحدًا على الأقل قبل النتيجة.',
     not_found: 'لم يعد موجودًا. حدّث الصفحة.', iv_all: 'اختر درجة لكل معيار من المعايير الأربعة.', card_all: 'اختر درجة لكل محور من المحاور الأربعة.',
+    no_group: 'تُكتب خطة المشروع بعد توزيع المجموعات.', project_locked: 'الخطة عند موجّهك الآن، أو أُغلق المشروع.', project_incomplete: 'أكمل الحاجة والفكرة والخطوات قبل الإرسال. يمكنك حفظها مسودة.',
+    note_needed: 'اكتب للفريق ما الذي يحتاج إلى تعديل.', no_result: 'يكتب الفريق نتيجة المشروع أولًا.', aim_short: 'اكتب خطوتك في جملة قصيرة.',
     pick_member: 'اختر العضو الذي ترشّحه.', score_25: 'كل معيار من 0 إلى 25.' };
   const latin = s => String(s == null ? '' : s).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
   const PHONE_RE = /^\+?[0-9][0-9 -]{5,18}[0-9]$/;
@@ -3002,6 +3004,142 @@
     return { wk, wid, ins, ids, note, nid };
   }
 
+  // ---- 0036: the life of the two programmes between the forms
+  // the week a running round is in: from its start date, else the week after the last one written
+  const weekNow = (round, n, last) => {
+    if (!round || round.status !== 'running') return 0;
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(round.starts_on || ''), t = new Date();
+    const w = m ? Math.floor(Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(+m[1], +m[2] - 1, +m[3])) / 864e5) / 7) + 1 : last + 1;
+    return Math.min(n, Math.max(1, w));
+  };
+  const planList = (heads, cells) => h('ul', { class: 'a-wk-l' }, cells.map((c, i) => (c ? h('li', {}, h('small', { text: heads[i] }), h('span', { text: c })) : null)));
+  // «أسبوعك»: what the plan holds this week, my one step for it, and how the four strengths grow
+  function strongWeekBox(a, round, reload, fail) {
+    const card = a.card || {}, wks = card.weeks || [], w = weekNow(round, 12, Math.max(0, ...wks.map(x => x.week)));
+    if (!w) return null;
+    const aims = card.aims, mine = (aims || []).find(x => x.week === w), n = wks.length;
+    let step = null;
+    if (aims) {
+      const id = uid('f'), inp = h('input', { id, maxLength: 160, value: mine ? mine.aim : '', 'data-fk': 'wk-aim', placeholder: 'مثال: أجري عشر دقائق بعد الفجر' });
+      const save = (done, word) => {
+        const v = nameKey(inp.value);
+        if (v.length < 3) return fail({ error: 'aim_short' }, inp);
+        YB.rpc('yb_strong_aim_save', { week: w, aim: v, done }).then(x => { if (!x.ok) return fail(x, inp); say(word); reload(done ? 'wk-done' : 'wk-aim'); });
+      };
+      const past = aims.filter(x => x.week !== w);
+      step = [h('form', { class: 'a-form', 'aria-label': 'خطوتي هذا الأسبوع', onsubmit: e => { e.preventDefault(); save(!!(mine && mine.done), 'حُفظت خطوتك.'); } },
+        fField('خطوتي هذا الأسبوع بين اللقاءين', inp, id),
+        h('div', { class: 'a-actions' }, submitBtn(mine ? 'عدّل خطوتي' : 'هذه خطوتي', 'flag'),
+          mine ? btn(mine.done ? 'أنجزتها' : 'علّمها منجزة', 'check', mine.done ? 'btn-primary' : 'btn-ghost', () => save(!mine.done, mine.done ? 'أُلغيت العلامة.' : 'أحسنت! خطوة تمّت.'), { 'aria-pressed': String(!!mine.done), 'data-fk': 'wk-done' }) : null)),
+      past.length ? h('details', { class: 'a-plg-past' }, h('summary', { text: `خطواتي السابقة: أنجزت ${past.filter(x => x.done).length} من ${past.length}` }),
+        h('ul', { class: 'a-tool-l' }, past.map(x => h('li', {}, h('span', { text: `الأسبوع ${x.week}: ${x.aim}` }), chip(x.done ? 'تمّت' : 'لم تتم', x.done ? 'ok' : 'muted'))))) : null];
+    }
+    return h('div', { class: 'a-week', 'data-pg-week': String(w) },
+      h('div', { class: 'a-wk-h' }, h('h5', { text: `أسبوعك: ${w} من 12` }), h('span', { class: 'a-hint', text: ST_MONTH[Math.ceil(w / 4) - 1] })),
+      h('div', { class: 'a-wk-dots', 'aria-hidden': 'true' }, Array.from({ length: 12 }, (_, i) => h('i', { class: i + 1 === w ? 'on' : i + 1 < w ? 'past' : null }))),
+      planList(W.strongHead || [], (W.strongWeeks || [])[w - 1] || []), step,
+      n ? h('ul', { class: 'a-wk-bars', 'aria-label': 'قوتي حتى الآن' }, ST_CARD.map(c => { const v = card.sums[c[0]], pc = Math.round(v / (n * 5) * 100);
+        return h('li', {}, h('span', { text: c[1] }), h('i', { style: `--v:${pc}%`, 'aria-hidden': 'true' }), h('b', { text: `${v} / ${n * 5}` })); })) : null);
+  }
+  // the graduation project «يصممه وينفذه كل فريق»: one plan a group, then its result
+  const PJ_ST = { draft: 'مسودة', submitted: 'عند الموجّه', returned: 'يحتاج إلى تعديل', approved: 'معتمد: نفّذوه', done: 'مكتمل' };
+  const PJ_TONE = { draft: 'muted', submitted: 'brand', returned: 'warn', approved: 'ok', done: 'ok' };
+  const projInfo = p => infoList([['الحاجة', p.need], ['الفكرة', p.idea], ['الخطوات وتوزيع الأدوار', p.plan], ['المكان', p.place], ['موعد التنفيذ', p.on_date && arDate(p.on_date)],
+    ['النتيجة والأثر', p.result], ['عدد المستفيدين', p.people], ['ساعات التطوع', p.hours]]);
+  function strongProjectBox() {
+    const el = h('div', { class: 'a-pj', 'data-pg-project': '', hidden: true });
+    const load = focus => YB.rpc('yb_strong_project_mine', {}).then(r => {
+      if (!r.ok || !r.data) { el.hidden = true; return; }
+      const p = r.data.project || { status: 'draft' }, live = r.data.can_edit, msg = liveMsg(), fail = progFail(msg), isNew = !r.data.project;
+      const F = (k, label, max, rows) => { const id = uid('f'); return { k, id, label, el: h(rows ? 'textarea' : 'input', { id, class: rows ? 'a-note-in' : null, rows: rows || null, maxLength: max, 'data-fk': 'pj-' + k, value: p[k] === null || p[k] === undefined ? '' : String(p[k]) }) }; };
+      const send = (body, word, at) => YB.rpc('yb_strong_project_save', { p: body }).then(x => { if (!x.ok) return fail(x, at); say(word); load('pj-h'); });
+      let form = null;
+      if (live && (p.status === 'draft' || p.status === 'returned')) {
+        const fs = [F('title', 'اسم المشروع', 80), F('need', 'ما الحاجة التي لاحظتموها في مجتمعكم؟', 300, 2), F('idea', 'ما فكرتكم؟', 300, 2),
+          F('plan', 'الخطوات، ومن يفعل ماذا؟', 600, 4), F('place', 'أين؟', 80), F('on_date', 'متى؟', 10)];
+        fs[5].el.type = 'date';
+        const body = sub => Object.assign({ submit: sub }, Object.fromEntries(fs.map(f => [f.k, f.el.value.trim()])));
+        const inner = h('form', { class: 'a-form', 'aria-label': 'خطة مشروع التخرج', onsubmit: e => { e.preventDefault(); send(body(true), 'وصلت الخطة إلى موجّهكم.', fs[0].el); } },
+          fs.map(f => fField(f.label, f.el, f.id)), h('div', { class: 'a-actions' }, submitBtn('أرسل إلى الموجّه', 'send'),
+            btn('احفظ مسودة', 'check', 'btn-ghost', () => send(body(false), 'حُفظت المسودة. يراها فريقك كله.', fs[0].el), { 'data-fk': 'pj-draft' })));
+        form = isNew ? h('details', { class: 'a-plg-past' }, h('summary', { 'data-fk': 'pj-open', text: 'اكتبوا فكرة مشروعكم' }), inner) : inner;
+      } else if (live && p.status === 'approved') {
+        const fs = [F('result', 'ماذا أنجزتم؟ وما الأثر؟', 600, 4), F('people', 'كم شخصًا استفاد؟', 6), F('hours', 'كم ساعة تطوعتم جميعًا؟', 5)];
+        form = h('form', { class: 'a-form', 'aria-label': 'نتيجة المشروع', onsubmit: e => { e.preventDefault();
+          send({ result: fs[0].el.value.trim(), people: latin(fs[1].el.value).trim(), hours: latin(fs[2].el.value).trim() }, 'وصلت النتيجة إلى موجّهكم.', fs[0].el); } },
+        fs.map(f => fField(f.label, f.el, f.id)), h('div', { class: 'a-actions' }, submitBtn('أرسل النتيجة', 'send')));
+      }
+      if (!live && isNew) { el.hidden = true; return; }
+      put(el, h('div', { class: 'a-wk-h' }, h('h5', { tabindex: '-1', 'data-fk': 'pj-h', text: 'مشروع التخرج التطوعي' }), isNew ? null : chip(PJ_ST[p.status], PJ_TONE[p.status])),
+        h('p', { class: 'a-hint', text: 'مشروع واحد يصممه فريقكم وينفذه. يكتبه أي عضو، ويراه الفريق كله. تُعتمد الخطط في الأسبوع 8، ويُنفَّذ المشروع في الأسبوع 11، ويُعرض على الضيوف في حفل التخرج.' }),
+        msg, isNew ? null : h('p', { class: 'a-pj-t' }, h('b', { text: p.title || '' })), p.note ? h('p', { class: 'a-pj-note', 'data-pj-note': '', text: 'من الموجّه: ' + p.note }) : null,
+        !isNew && !(live && ['draft', 'returned'].includes(p.status)) ? projInfo(p) : null, form);
+      el.dataset.pgProject = isNew ? 'new' : p.status;
+      el.hidden = false;
+      if (focus) focusIn(el, focus);
+    });
+    load();
+    return el;
+  }
+  // the mentor (own groups) and the admin (all): read the plans, approve or return them, close them after the result
+  function strongProjectsReview(admin) {
+    const el = h('div', { class: 'a-prog-s', 'data-pj-review': admin ? 'admin' : 'mentor', hidden: true });
+    const load = focus => YB.rpc('yb_strong_projects_list', {}).then(r => {
+      const list = (r.ok && Array.isArray(r.data) ? r.data : []).filter(g => admin || g.mine);
+      if (!list.length) { el.hidden = true; return; }
+      const msg = liveMsg(), fail = progFail(msg);
+      put(el, h('h4', { text: 'مشاريع التخرج' }), msg, list.map(g => {
+        const p = g.project;
+        if (!p || p.status === 'draft') return h('p', { class: 'a-hint', text: `${g.group}: ${p ? 'يكتب الفريق خطته (مسودة).' : 'لم يبدأ الفريق خطته بعد.'}` });
+        const id = uid('f'), note = h('input', { id, maxLength: 300, 'data-fk': 'pj-note-' + g.group_id });
+        const go = (st, word) => () => YB.rpc('yb_strong_project_decide', { group_id: g.group_id, status: st, note: note.value }).then(x => { if (!x.ok) return fail(x, note); say(word); load('pj-sum-' + g.group_id); });
+        const acts = p.status === 'submitted' ? [btn('اعتمد الخطة', 'check', 'btn-primary', go('approved', 'اعتُمدت الخطة، ووصل الخبر إلى الفريق.'), { 'data-fk': 'pj-ok-' + g.group_id })]
+          : p.status === 'approved' && p.result ? [btn('أغلق المشروع مكتملًا', 'award', 'btn-primary', go('done', 'اكتمل المشروع. بارك الله في الفريق.'), { 'data-fk': 'pj-done-' + g.group_id })] : [];
+        return h('details', { class: 'a-plg-past', 'data-pj': g.group_id, open: p.status === 'submitted' || (p.status === 'approved' && !!p.result) },
+          h('summary', { 'data-fk': 'pj-sum-' + g.group_id }, h('span', { text: `${p.title} — ${g.group}` }), ' ', chip(PJ_ST[p.status], PJ_TONE[p.status])), projInfo(p),
+          p.note ? h('p', { class: 'a-hint', text: 'آخر ملاحظة: ' + p.note }) : null,
+          ['submitted', 'approved'].includes(p.status) ? [fField('ملاحظة للفريق', note, id), h('div', { class: 'a-actions' }, acts,
+            btn('أعدها للتعديل', 'repeat', 'btn-ghost', go('returned', 'أُعيدت الخطة إلى الفريق مع ملاحظتك.'), { 'data-fk': 'pj-back-' + g.group_id }))] : null);
+      }));
+      el.hidden = false;
+      if (focus) focusIn(el, focus);
+    });
+    load();
+    return el;
+  }
+  // phase two: «دفتر القيادة والأثر» and the practical applications (leaders.txt: «4 تطبيقات على الأقل»)
+  // the application of a week in the plan's words (weeks 2 and 3 share a title: week 3 is told by its output)
+  const applyName = k => ((W.leadWeeks || [])[k - 1] || ['', ''])[k === 3 ? 1 : 0];
+  const LD_APPLY = [3, 4, 8, 12, 15], LP = ['task', 'role_done', 'skill', 'challenge', 'next_step'];
+  const leadPages = pages => h('div', { class: 'a-tablewrap' }, h('table', { class: 'a-tbl a-st-card', 'data-lead-pages': '', 'aria-label': 'دفتر القيادة والأثر' },
+    h('thead', {}, h('tr', {}, ['الأسبوع', ...(W.leadFields || []).map(f => f[0])].map(t => h('th', { scope: 'col', text: t })))),
+    h('tbody', {}, pages.map(g => h('tr', { 'data-week': String(g.week) }, h('th', { scope: 'row', text: String(g.week) }), LP.map(k => h('td', { text: g[k] || '' }))))))); 
+  function leadWeekBox(lm, reload, fail) {
+    if (!lm.pages) return null;
+    const pages = lm.pages, w = weekNow(lm.round, 16, Math.max(0, ...pages.map(x => x.week))), did = lm.applied || [], plan = W.leadWeeks || [];
+    const apps = h('div', { 'data-pg-applied': String(did.length) }, h('h5', { text: `التطبيقات العملية: ${did.length} (المطلوب 4 على الأقل)` }),
+      h('ul', { class: 'a-tool-l' }, LD_APPLY.map(k => h('li', {}, h('span', { text: `الأسبوع ${k}: ${applyName(k)}` }), chip(did.includes(k) ? 'تمّ' : 'لاحقًا', did.includes(k) ? 'ok' : 'muted')))));
+    if (!w) return pages.length ? [h('h5', { text: 'دفتر القيادة والأثر' }), leadPages(pages), apps] : null;
+    const by = {}, wid = uid('f');
+    pages.forEach(g => { by[g.week] = g; });
+    const wk = h('select', { id: wid, class: 'a-select', 'data-fk': 'lp-week' }, plan.map((_, i) => h('option', { value: String(i + 1), selected: i + 1 === w, text: `الأسبوع ${i + 1}${by[i + 1] ? ' ✓' : ''}` })));
+    const fs = LP.map((k, i) => { const id = uid('f'); return { k, id, label: `${W.leadFields[i][0]}: ${W.leadFields[i][1]}`, el: h('textarea', { id, class: 'a-note-in', rows: 2, maxLength: 200, 'data-fk': 'lp-' + k }) }; });
+    const fill = () => { const g = by[wk.value]; fs.forEach(f => { f.el.value = g ? g[f.k] || '' : ''; }); };
+    wk.addEventListener('change', fill);
+    fill();
+    return [h('div', { class: 'a-week', 'data-pg-lweek': String(w) }, h('div', { class: 'a-wk-h' }, h('h5', { text: `أسبوعك: ${w} من 16` })),
+      h('div', { class: 'a-wk-dots', 'aria-hidden': 'true' }, plan.map((_, i) => h('i', { class: i + 1 === w ? 'on' : i + 1 < w ? 'past' : null }))), planList(['العمل', 'المخرج'], plan[w - 1] || [])),
+    h('h5', { text: 'دفتر القيادة والأثر' }),
+    h('form', { class: 'a-form', 'aria-label': 'دفتر القيادة والأثر', 'data-lead-page': '', onsubmit: e => {
+      e.preventDefault();
+      if (fs[0].el.value.trim().length < 3) return fail({ error: 'invalid_data' }, fs[0].el);
+      YB.rpc('yb_lead_page_save', Object.assign({ week: Number(wk.value) }, Object.fromEntries(fs.map(f => [f.k, f.el.value.trim()])))).then(x => {
+        if (!x.ok) return fail(x, fs[0].el); say(`حُفظت صفحة الأسبوع ${wk.value}.`); reload('lp-week'); });
+    } }, fField('صفحة الأسبوع', wk, wid), fs.map(f => fField(f.label, f.el, f.id)),
+    h('p', { class: 'a-hint', text: 'لا تكتب أسماء زملائك ولا معلومات عنهم. يقرأ دفترك المشرف وحده.' }), h('div', { class: 'a-actions' }, submitBtn('احفظ الصفحة', 'check'))),
+    pages.length ? leadPages(pages) : null, apps];
+  }
+
   // section 06: the sign-up form, its five parts in the file's order. f: the saved form when editing.
   function strongForm(f, done) {
     f = f || {};
@@ -3067,7 +3205,7 @@
   function programmesCard(opts) {
     const noApply = !!(opts && opts.noApply);   // a parent's home: the young person signs up from their own account
     const el = h('section', { class: 'a-card a-prog', 'aria-labelledby': 'pg-h', 'data-programmes': '', hidden: true });
-    let formOpen = false;
+    let formOpen = false, cardOpen = null, projEl = null;
     function load(focus, fresh) {
       Promise.all([progMine(fresh), YB.rpc('yb_lead_mine', {})]).then(([s, l]) => {
         if (!s.ok && !l.ok) { el.hidden = true; return; }   // a backend without 0034
@@ -3091,7 +3229,10 @@
                   const b = e.currentTarget; b.disabled = true;
                   YB.rpc('yb_strong_pledge_sign', {}).then(x => { b.disabled = false; if (!x.ok) return fail(x); say('وُقّع الميثاق. بالتوفيق!'); load('pg-print', true); });
                 }, { 'data-fk': 'pg-sign' })) : null,
-                h('h5', { text: 'بطاقة القوة' }), strongCardTable(a.card, a.rating),
+                strongWeekBox(a, ar, f2 => load(f2, true), fail), a.group ? (projEl = projEl || strongProjectBox()) : null,
+                // the week and the project come first; the 12-week table is one tap away, and open once the round is over
+                h('details', { class: 'a-plg-past', 'data-strong-fold': '', open: cardOpen === null ? !live : cardOpen, ontoggle: e => { cardOpen = e.target.open; } },
+                  h('summary', { 'data-fk': 'pg-card', text: `بطاقة القوة كاملة: ${(a.card && a.card.sums && a.card.sums.total) || 0} / 240` }), strongCardTable(a.card, a.rating)),
                 h('div', { class: 'a-actions' }, btn('اطبع البطاقة', 'printer', 'btn-ghost', () => printSheets([strongSheet({ title: ar.title, name: f.full_name, study: studyOf(f),
                   group: a.group && a.group.name, mentor: a.group && a.group.mentor, card: a.card, rating: a.rating, p_at: a.pledge_signed_at, m_at: a.mentor_signed_at })], 'strong'), { 'data-fk': 'pg-print' }),
                   !live ? btn('اطبع شهادة الإتمام', 'award', 'btn-primary', () => printSheets([strongCert(f.full_name, ar.title, a.card)], 'certs'), { 'data-fk': 'pg-cert' }) : null));
@@ -3122,6 +3263,7 @@
           const sec = [h('div', { class: 'a-mf-h' }, chip(LD_ST[lm.status] || lm.status, LD_TONE[lm.status]), h('span', { class: 'a-hint', text: rd.title || '' }))];
           if (lm.status === 'nominated') sec.push(h('p', { class: 'a-hint', text: `رشّحك ${n.by || 'مشرفك'} لبرنامج «إعداد القادة»: المرحلة الثانية من مشروع ينابيع (16 أسبوعًا). تراجع إدارة المشروع الترشيحات، ونخبرك بالقرار هنا.` }));
           if (lm.status === 'accepted') {
+            sec.push(leadWeekBox(lm, f2 => load(f2), fail));
             sec.push(h('p', { 'data-pg-att': String(att), text: `حضرت ${att} من 16 لقاءً (المستهدف 90%)${lm.avg !== null && lm.avg !== undefined ? ` · متوسط تقييمك الأسبوعي ${pts(lm.avg)} من 100` : ''}.` }),
               ev.length ? leadEvalTable(ev) : h('p', { class: 'a-hint', text: 'يكتب المشرف تقييمك في لقاء التقييم القيادي الأسبوعي.' }),
               h('p', { class: 'a-hint', text: 'المستوى المقترح للاجتياز: 75% على الأقل، مع اجتياز التطبيق العملي (قيادة نشاط 30 – 60 دقيقة) والالتزام بضوابط السلامة.' }));
@@ -3181,6 +3323,7 @@
   function strongMentorCard() {
     const el = h('section', { class: 'a-card a-prog a-tool-w', 'aria-labelledby': 'smc-h', 'data-strong-mentor': '', hidden: true });
     const openSet = new Set(), regMeet = new Map();
+    let review = null;
     function load(focus, fresh) {
       progMine(fresh).then(r => {
         if (!r.ok || !r.data || !r.data.mentor) { el.hidden = true; return; }
@@ -3195,6 +3338,7 @@
             return h('details', { class: 'a-plg-past', 'data-mmember': p.id, open: openSet.has(p.id), ontoggle: e => { if (e.target.open) openSet.add(p.id); else openSet.delete(p.id); } },
               h('summary', { 'data-fk': 'sm-open-' + p.id }, h('span', { text: p.full_name }), ' ', chip(`${sums.total} / 240`, 'muted'), chip(`الحضور ${attOf(p).length} / ${ST_MEETS}`, 'muted'), p.mentor_signed_at ? chip('الميثاق موقّع', 'ok') : null),
               infoList([['العمر', p.age], ['الدراسة', studyOf(p)], ['واتساب', p.whatsapp, 1], ['رقم ولي الأمر', p.guardian_phone, 1], ['ملاحظات صحية', p.health_note]]),
+              p.card && (p.card.aims || []).length ? h('p', { class: 'a-hint', 'data-sm-aim': '', text: (x => `خطوته في الأسبوع ${x.week}: ${x.aim}${x.done ? ' ✓' : ''}`)(p.card.aims[p.card.aims.length - 1]) }) : null,
               strongCardTable(p.card, p.rating),
               g.round_status === 'running' ? strongCardEditor(p, again, fail) : null,
               h('p', { class: 'a-hint', text: p.pledge_signed_at ? (p.mentor_signed_at ? 'وقّع المشارك والموجّه ميثاق الالتزام.' : 'وقّع المشارك ميثاق الالتزام، وبقي توقيعك.') : 'لم يوقّع المشارك ميثاق الالتزام بعد.' }),
@@ -3226,7 +3370,7 @@
             h('p', { class: 'a-lead', text: 'أنت الموجّه التربوي (Mentor). تُمنح الدرجات أسبوعياً من 0 إلى 5 في كل محور (المجموع الأسبوعي 20 نقطة، والإجمالي 240 نقطة)، ويُسجَّل حضور اللقاءين الأسبوعيين (24 لقاءً). أرقام الهواتف والملاحظات الصحية لك وللإدارة فقط.' }), msg,
             gs.map(g => h('div', { class: 'a-prog-s', 'data-mgroup': g.id }, h('h4', {}, h('span', { text: g.name }), ' ', chip(PR_ROUND[g.round_status] || '', g.round_status === 'running' ? 'ok' : 'muted'), chip(`${g.members.length} / 10`, 'muted')),
               g.round_status !== 'running' ? h('p', { class: 'a-hint', text: 'تُكتب بطاقات القوة ويُسجَّل الحضور حين تبدأ الأسابيع الاثنا عشر.' }) : register(g),
-              g.members.length ? g.members.map(p => row(g, p)) : h('p', { class: 'a-hint', text: 'لا مشاركين في مجموعتك بعد.' }))));
+              g.members.length ? g.members.map(p => row(g, p)) : h('p', { class: 'a-hint', text: 'لا مشاركين في مجموعتك بعد.' }))), (review = review || strongProjectsReview(false)));
           el.hidden = false;
           if (focus) focusIn(el, focus);
         });
@@ -3340,7 +3484,7 @@
   function strongDesk() {
     const el = h('section', { class: 'a-card a-adm a-tool-w a-prog', 'aria-labelledby': 'sdk-h', 'data-strong-desk': '', hidden: true });
     const openSet = new Set();
-    let filter = 'all', month = 1;
+    let filter = 'all', month = 1, review = null;
     function load(focus) {
       YB.rpc('yb_strong_admin', {}).then(r => {
         if (!r.ok || !r.data) return;
@@ -3439,7 +3583,7 @@
               ['قائمة الانتظار', count('waitlist')], ['المجموعات', groups.length], ['المقبولون بلا مجموعة', accepted.filter(a => !a.group_id).length],
               ...(cur.status === 'running' ? [['نسبة الحضور حتى الآن', attPct === null ? '—' : `${attPct}% (${meets} من ${ST_MEETS} لقاءً)`]] : [])]
               .map(([t, v]) => h('li', {}, h('span', { text: t }), h('b', { text: String(v) })))),
-            groupsBox, monthBox,
+            groupsBox, groups.length ? (review = review || strongProjectsReview(true)) : null, monthBox,
             h('div', { class: 'a-prog-s', 'data-sdk-apps': '' }, h('h4', { text: 'الطلبات والمقابلات' }),
               h('p', { class: 'a-hint', text: 'دليل المقابلات السريعة (5 – 7 دقائق). قرار القبول (من 20 درجة): 20–15: قبول مباشر | 14–11: قائمة انتظار / قبول مشروط | أقل من 11: يُعتذر منه بلطف. الاقتراح لا يُلزم اللجنة.' }),
               h('p', {}, h('a', { href: 'strong.html#y-interview', text: 'أسئلة المقابلة وما تراقبه لجنة الفرز' })),
@@ -3498,7 +3642,7 @@
                 btn(z[1], z[2], z[0] === 'accepted' ? 'btn-primary' : 'btn-ghost', () => YB.rpc('yb_lead_review', { id: c.id, status: z[0], note: rnote.value }).then(x => {
                   if (!x.ok) return fail(x); say(`${LD_ST[z[0]]}.`); load('lc-open-' + c.id);
                 }), { 'data-fk': `lc-${z[0]}-${c.id}` })))];
-            let evalBox = null, attBox = null, finalBox = null;
+            let evalBox = null, attBox = null, applyBox = null, finalBox = null;
             if (running && c.status === 'accepted') {
               const saved = {};
               ev.forEach(e => { saved[e.week] = e; });
@@ -3520,6 +3664,10 @@
                     if (!x.ok) return fail(x); say(`${on ? 'أُلغي' : 'سُجّل'} حضور اللقاء ${i + 1}.`); load(`la-att-${c.id}-${i + 1}`);
                   }), { 'aria-pressed': String(on), 'aria-label': `حضور اللقاء ${i + 1}`, 'data-fk': `la-att-${c.id}-${i + 1}` });
                 })));
+              if (c.applied) applyBox = h('div', { 'data-lc-apply': c.id }, h('h5', { text: `التطبيقات العملية: ${c.applied.length} (المطلوب 4 على الأقل)` }),
+                h('div', { class: 'a-att', role: 'group', 'aria-label': 'التطبيقات العملية' }, LD_APPLY.map(k => { const on = c.applied.includes(k), fk = `la-app-${c.id}-${k}`;
+                  return btn(`${k}: ${applyName(k)}`, on ? 'check' : null, on ? 'btn-primary' : 'btn-ghost', () => YB.rpc('yb_lead_apply_set', { id: c.id, week: k, done: !on }).then(x => {
+                    if (!x.ok) return fail(x); say(on ? `أُلغي تطبيق الأسبوع ${k}.` : `سُجّل تطبيق الأسبوع ${k}.`); load(fk); }), { 'aria-pressed': String(on), 'data-fk': fk }); })));
               const fid = { p: uid('f'), s: uid('f'), n: uid('f'), m: uid('f') };
               const pOk = h('input', { type: 'checkbox', id: fid.p, checked: !!c.practical_ok, 'data-fk': 'lf-prac-' + c.id }), sOk = h('input', { type: 'checkbox', id: fid.s, checked: !!c.safety_ok, 'data-fk': 'lf-safe-' + c.id });
               const pNote = h('input', { id: fid.n, maxLength: 300, value: c.practical_note || '', 'data-fk': 'lf-note-' + c.id, placeholder: 'مثال: قاد نشاطًا 40 دقيقة بانضباط' });
@@ -3539,7 +3687,7 @@
               h('summary', { 'data-fk': 'lc-open-' + c.id }, h('span', { text: `${c.full_name} (${c.team_name})` }), ' ', chip(LD_ST[c.status] || c.status, LD_TONE[c.status]), chip(`الترشيح ${n.total} / 100`, 'muted'),
                 c.avg !== null && c.avg !== undefined ? chip(`المتوسط ${pts(c.avg)}`, 'muted') : null, c.result ? chip(c.result === 'pass' ? 'اجتاز' : 'لم يجتز', c.result === 'pass' ? 'ok' : 'warn') : null),
               infoList([...LD_NOM.map(q => [q[1], `${n[q[0]]} / 25`]), ['سبب الترشيح', n.reason], ['رشّحه', n.by], ['البريد', c.email, 1], ['له حساب', c.has_account ? 'نعم: يتابع من حسابه' : 'لا']]),
-              review, ev.length ? leadEvalTable(ev) : null, evalBox, attBox, finalBox,
+              review, (c.pages || []).length ? [h('h5', { text: 'دفتر القيادة والأثر' }), leadPages(c.pages)] : null, ev.length ? leadEvalTable(ev) : null, evalBox, attBox, applyBox, finalBox,
               c.result === 'pass' ? h('div', { class: 'a-actions' }, btn(c.medal ? 'اطبع الشهادة والوسام' : 'اطبع الشهادة', 'award', 'btn-ghost', () => printSheets(leadCerts(c, cur.title), 'certs'), { 'data-fk': 'lc-cert-' + c.id })) : null,
               h('div', { class: 'a-actions' }, armed(btn('احذف الترشيح', 'trash', 'btn-ghost', null, { 'data-fk': 'lc-del-' + c.id }), 'اضغط مرة أخرى للحذف', () =>
                 YB.rpc('yb_lead_remove', { id: c.id }).then(x => { if (!x.ok) return fail(x); say('حُذف الترشيح.'); load('ld-numbers'); }))));
@@ -4981,6 +5129,9 @@
       declined: 'شكرًا لتسجيلك في «المؤمن القوي». نعتذر هذه المرة بكل محبة، ونرحّب بك في الدفعة القادمة.' })[d.status] || 'تغيّرت حالة طلبك في «المؤمن القوي».';
     if (n.kind === 'strong_group') return `صرت في «${d.group || ''}» في برنامج «المؤمن القوي». تجد موجّهك وبطاقة قوتك في «برامج ينابيع».`;
     if (n.kind === 'strong_mentor') return `صرت موجّه «${d.group || ''}» في «${d.title || 'المؤمن القوي'}». تجد مجموعتك وبطاقات القوة في «برامج ينابيع».`;
+    if (n.kind === 'strong_project_new') return d.result ? `كتبت «${d.group || ''}» نتيجة مشروعها «${d.title || ''}». راجعها في «برامج ينابيع».` : `أرسلت «${d.group || ''}» خطة مشروعها «${d.title || ''}». راجعها في «برامج ينابيع».`;
+    if (n.kind === 'strong_project') return ({ approved: `اعتُمدت خطة مشروعكم «${d.title || ''}». حان وقت التنفيذ!`, returned: `كتب الموجّه ملاحظة على مشروعكم «${d.title || ''}». افتح «برامج ينابيع».`,
+      done: `اكتمل مشروعكم «${d.title || ''}». بارك الله في عطائكم.` })[d.status] || 'تغيّرت حالة مشروعكم.';
     if (n.kind === 'lead_nominated') return `رُشّحت لـ«${d.title || 'إعداد القادة'}»: المرحلة الثانية، تأهيل قادة الفرق والمتميزين. تابع ترشيحك في «برامج ينابيع».`;
     if (n.kind === 'lead_cand_review') return d.status === 'accepted' ? 'قُبل ترشيحك لبرنامج «إعداد القادة». تابع تقييماتك وحضورك في «برامج ينابيع».' : 'لم يُقبل ترشيحك لبرنامج «إعداد القادة» هذه المرة.';
     if (n.kind === 'lead_result') return d.result === 'pass' ? 'مبارك! اجتزت برنامج «إعداد القادة». شهادتك في «برامج ينابيع».' : 'انتهى تقييمك في «إعداد القادة». افتح «برامج ينابيع» لترى نتيجتك.';

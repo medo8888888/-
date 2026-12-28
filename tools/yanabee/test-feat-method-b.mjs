@@ -47,6 +47,7 @@ async function open(opts = {}, init = null) {
   await ctx.addInitScript(t => { try { localStorage.setItem('yanabee-theme', t); } catch (e) { /* blocked */ } }, theme);
   if (init) await ctx.addInitScript(init);
   const p = await ctx.newPage();
+  await p.addInitScript(() => addEventListener('DOMContentLoaded', () => { const b = document.querySelector('[data-ch-all]'); if (b) b.click(); }));   // the chapters open (test-chapters.mjs tests them closed)
   const errs = [], net = [];
   p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_FAILED|net::/.test(m.text() + (m.location() && m.location().url || ''))) errs.push(m.text()); });
@@ -433,7 +434,9 @@ for (const bad of ['1.5', '-0.5', '"2"', '1e9']) {
     while (opened.length) await opened.pop().ctx.close().catch(() => {});
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await ctx.addInitScript(([k, h]) => { try { localStorage.setItem(k, `{"v":1,"tab":"home","hField":${h},"hTasks":["صلة الرحم"]}`); } catch (e) { /* */ } }, [KEY, bad]);
-    const p = await ctx.newPage(); const errs = [];
+    const p = await ctx.newPage();
+    await p.addInitScript(() => addEventListener('DOMContentLoaded', () => { const b = document.querySelector('[data-ch-all]'); if (b) b.click(); }));   // the chapters open (test-chapters.mjs tests them closed)
+    const errs = [];
     p.on('pageerror', e => errs.push(e.message));
     await p.route('**/fonts.g*/**', r => r.abort());
     await p.goto(url('method.html'));
@@ -513,6 +516,7 @@ console.log('\n# without JavaScript');
 {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, javaScriptEnabled: false });
   const p = await ctx.newPage();
+  await p.addInitScript(() => addEventListener('DOMContentLoaded', () => { const b = document.querySelector('[data-ch-all]'); if (b) b.click(); }));   // the chapters open (test-chapters.mjs tests them closed)
   await p.route('**/fonts.g*/**', r => r.abort());
   await p.goto(url('method.html'));
   check('no JS: tool hidden', await p.$eval('#pl-tool', e => e.hidden && getComputedStyle(e).display === 'none'));

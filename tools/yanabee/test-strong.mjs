@@ -49,7 +49,8 @@ async function open({ prog, width = 1280, scheme = 'light' } = {}) {
   return { p, ctx };
 }
 const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-const copy = async (p, key) => { await p.click(`[data-copy="${key}"]`); await p.waitForTimeout(120); return p.evaluate(() => window.__copied); };
+const copy = async (p, key) => {
+  await p.evaluate((k) => { for (let d = document.querySelector(`[data-copy="${k}"]`).closest('details'); d; d = d.parentElement.closest('details')) d.open = true; }, key); await p.click(`[data-copy="${key}"]`); await p.waitForTimeout(120); return p.evaluate(() => window.__copied); };
 
 console.log('\n== strong.html — the page (no backend)');
 {
@@ -61,7 +62,26 @@ console.log('\n== strong.html — the page (no backend)');
   check('02: four axes, each with activities and outcomes', await p.locator('.yaxes .yax').count() === 4 && await p.locator('.yaxes .yax-out').count() === 4);
   check('03: twelve weeks in three stages (4 + 4 + 4)', await p.locator('.yweeks tbody tr').count() === 12
     && await p.locator('.yweeks .yw-p1').count() === 4 && await p.locator('.yweeks .yw-p2').count() === 4 && await p.locator('.yweeks .yw-p3').count() === 4);
-  check('03: the stages strip shows التأسيس ← التمكين ← الإنتاج والتتويج', (await p.locator('.ystages li').allTextContents()).join('|').includes('التأسيس'));
+  check('03: the path names the three stages', (await p.locator('.jr-ph-t').allTextContents()).join('|') === 'التأسيس|التمكين|الإنتاج والتتويج');
+  // the path: one week at a time
+  const shown = () => p.locator('[data-jr-panel]:not([hidden])').evaluateAll((l) => l.map((e) => e.dataset.jrPanel).join());
+  check('the path opens on week 1 of 12', await p.locator('[data-jr-stop]').count() === 12 && await shown() === '1' && await p.locator('[data-jr-prev]').isDisabled());
+  await p.click('[data-jr-stop="7"]');
+  check('a tap on 7 shows week 7 only, with its own row of the timetable', await shown() === '7'
+    && (await p.locator('[data-jr-panel="7"]').textContent()).includes((await p.locator('.yweeks tbody tr').nth(6).locator('td').nth(0).textContent()).trim()));
+  await p.click('[data-jr-next]');
+  check('«التالي» goes to week 8', await shown() === '8' && await p.locator('[data-jr-stop="8"]').getAttribute('aria-current') === 'step');
+  await p.locator('[data-jr-stop="8"]').press('End');
+  check('the End key goes to week 12, and «التالي» stops there', await shown() === '12' && await p.locator('[data-jr-next]').isDisabled());
+  // the card to try
+  check('the card to try starts at 12 of 20', await p.locator('[data-yt-sum]').textContent() === '12');
+  await p.locator('[data-yt="1"]').fill('5');
+  check('a mark of 5 redraws the shape, the total and the advice', await p.locator('[data-yt-sum]').textContent() === '15' && /L90 0/.test(await p.locator('[data-yt-shape]').getAttribute('d')));
+  check('the staff papers are folded', await p.locator('#y-letter').isHidden() && await p.locator('#y-interview').isHidden());
+  check('the sign-up button is on the first screen', await p.locator('.y-hero a[href="account.html#strong"]').evaluate((e) => e.getBoundingClientRect().bottom < innerHeight));
+  await p.evaluate(() => { location.hash = 'y-interview'; });
+  await p.waitForTimeout(150);
+  check('a link to #y-interview opens the folded guide', await p.locator('#y-interview').isVisible());
   const head = await p.locator('.yc-grid thead th').allTextContents();
   check('04: card columns as in the PDF (4 × 5 points, total 20, mentor note)', head.length === 7 && head[1].includes('5ن') && head[5].includes('20') && head[6].includes('الموجّه'), head.join(' | '));
   check('04: twelve blank week rows + the total row «/ 240»', await p.locator('.yc-grid tbody tr').count() === 12 && (await p.locator('.yc-total').textContent()).includes('240'));
@@ -85,6 +105,7 @@ console.log('\n== strong.html — the page (no backend)');
     && !/\[(الاسم الكامل|الرقم|البريد)\]/.test(letter));
   check('…and leaves [اسم الجمعية / المؤسسة] for the sender to fill', letter && letter.includes('[اسم الجمعية / المؤسسة]'));
 
+  await p.evaluate(() => { document.getElementById('y-cardfold').open = true; });
   await p.click('[data-print-strong]');
   check('«اطبع بطاقة القوة فارغة» prints with body.print-strong', (await p.evaluate(() => window.__printed || '')).includes('print-strong'));
   await p.emulateMedia({ media: 'print' });
@@ -99,9 +120,19 @@ console.log('\n== strong.html — registration open (yb_prog_public)');
   const { p, ctx } = await open({ prog: { strong: { status: 'open', apply_until: '2027-01-15', starts_on: '2027-02-01' } } });
   const st = p.locator('[data-strong-status]');
   check('open round -> «التسجيل مفتوح» with the closing date', await st.isVisible() && (await st.textContent()).includes('التسجيل مفتوح') && (await st.textContent()).includes('2027'), await st.textContent());
+  check('no finished project yet: the impact line stays hidden', await p.locator('[data-strong-impact]').isHidden());
   check('…not styled as closed', !(await st.getAttribute('class')).includes('closed'));
   const ad = await copy(p, 'ad');
   check('the copied ad carries the admin\'s date', ad && ad.includes('15') && ad.includes('2027') && !ad.includes('يُعلن قريبًا'));
+  await ctx.close();
+}
+
+console.log('\n== strong.html — the weeks are running');
+{
+  const d = new Date(Date.now() - 15 * 864e5), iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const { p, ctx } = await open({ prog: { strong: { status: 'closed', running: true, starts_on: iso }, impact: { projects: 3, people: 120, hours: 75 } } });
+  check('15 days after the start the path opens on week 3', await p.locator('[data-jr-panel="3"]').isVisible() && (await p.locator('[data-jr-now]').textContent()).includes('الأسبوع 3'));
+  check('the impact line: three numbers', /3 .*120 .*75 /.test(await p.locator('[data-strong-impact]').textContent()));
   await ctx.close();
 }
 
@@ -124,6 +155,8 @@ console.log('\n== strong.html — phone width and dark mode');
 for (const scheme of ['light', 'dark']) {
   const { p, ctx } = await open({ width: 375, scheme });
   check(`375px ${scheme}: no horizontal page scroll`, await overflow(p) <= 1, String(await overflow(p)));
+  await p.evaluate(() => document.querySelectorAll('details').forEach((x) => { x.open = true; }));
+  check(`375px ${scheme}: no page scroll with every paper open`, await overflow(p) <= 1, String(await overflow(p)));
   const box = await p.locator('#y-sheet .tbl-wrap').evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth }));
   check(`375px ${scheme}: the card grid scrolls inside its own box`, box.sw >= box.cw);
   check(`375px ${scheme}: the card grid stays a table (not stacked cards)`, await p.locator('.yc-grid tbody tr').first().evaluate((e) => getComputedStyle(e).display) === 'table-row');

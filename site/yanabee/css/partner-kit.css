@@ -101,7 +101,7 @@
   body:not(.print-partner-sheet):not(.print-partner-report) .pk-form{display:none!important}
   body.print-partner-sheet>*:not(main),body.print-partner-report>*:not(main){display:none!important}
   body.print-partner-sheet main>*:not(#c-partner),body.print-partner-report main>*:not(#c-partner){display:none!important}
-  body.print-partner-sheet #c-partner .wrap>*:not(.pk),body.print-partner-report #c-partner .wrap>*:not(.pk){display:none!important}
+  body.print-partner-sheet #c-partner .wrap>*:not(.ch-panel):not(.pk),body.print-partner-sheet #c-partner .ch-panel>*:not(.pk),body.print-partner-report #c-partner .wrap>*:not(.ch-panel):not(.pk),body.print-partner-report #c-partner .ch-panel>*:not(.pk){display:none!important}
   body.print-partner-sheet .pk>*:not(.pk-print-sheet){display:none!important}
   body.print-partner-report .pk>*:not(.pk-print-report){display:none!important}
   body.print-partner-sheet .pk-print-sheet,body.print-partner-report .pk-print-report{display:block!important;color:#000;font-size:10.5pt;line-height:1.6}

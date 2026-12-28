@@ -95,3 +95,81 @@ STATUS = '''<div class="cstatus" data-comp-status aria-live="polite">
   <div class="cs-count" data-cs-count hidden><b data-cs-n></b><small data-cs-unit></small></div>
   <div class="cs-teams" data-cs-teams hidden><span data-cs-teams-t></span><i class="cs-bar" aria-hidden="true"><i data-cs-bar></i></i></div>
 </div>'''
+
+
+def chapters(html, sums, label='فصول الصفحة'):
+    """Long pages as a quiet list of chapters (js/chapters.js, css/chapters.css): one line each, opened one at a time.
+
+    sums: {section id: the one line shown while the chapter is closed}. The text stays in the page: without JavaScript and
+    in print everything shows, and find-in-page, links and the search open the chapter they point into.
+    """
+    n = 0
+    for sid, line in sums.items():
+        m = re.search(r'<section\b[^>]*\bid="' + re.escape(sid) + r'"[^>]*>', html)
+        assert m, f'chapters: no section #{sid}'
+        depth, end = 1, m.end()
+        while depth:
+            k = re.compile(r'<section\b|</section>').search(html, end)
+            depth += 1 if k.group().startswith('<section') else -1
+            end = k.end()
+        inner = html[m.end():end - len('</section>')].rstrip()
+        cut = inner.index('</header>') + len('</header>')
+        hd, rest = inner[:cut], inner[cut:]
+        assert hd.endswith('</div></header>'), sid
+        hd = hd[:-len('</div></header>')] + f'<p class="ch-sum">{t(line)}</p></div></header>'
+        tail = ''
+        if '<div class="wrap">' in hd:  # the wrap closes after the panel
+            assert rest.endswith('</div>'), sid
+            rest, tail = rest[:-6], '</div>'
+        n += 1
+        html = (html[:m.start()] + m.group()[:-1] + ' data-ch>' + hd
+                + f'<div class="ch-panel" id="ch-{sid}">{rest}</div>{tail}</section>' + html[end:])
+    first = re.search(r'<section\b[^>]*\bdata-ch>', html).start()
+    bar = (f'<div class="ch-bar" data-ch-bar hidden><div class="wrap"><p>{label}: {n}. اضغط على عنوان لتفتحه.</p>'
+           f'<button type="button" class="btn btn-ghost btn-sm" data-ch-all aria-pressed="false"><span>افتح الصفحة كاملة</span></button></div></div>')
+    return html[:first] + bar + html[first:] + '<script src="js/chapters.js"></script>'
+
+
+def journey(jid, label, phases, unit='الأسبوع'):
+    """The weeks as a path to walk (js/journey.js): one stop per week, one panel at a time.
+
+    phases: [(title, tone, [(n, milestone icon or None, panel html)])]. Without JavaScript, and in print, every panel shows.
+    """
+    stops, panels, total = '', '', sum(len(w) for _, _, w in phases)
+    for title, tone, weeks_ in phases:
+        lis = ''.join(f'<li><button type="button" class="jr-stop{" is-mile" if icn else ""}" data-jr-stop="{n}" aria-label="{unit} {n}">'
+                      f'<b>{n}</b>{ic(icn) if icn else ""}</button></li>' for n, icn, _ in weeks_)
+        stops += f'<li class="jr-ph" style="--sc:var(--{tone})"><span class="jr-ph-t">{t(title)}</span><ol class="jr-stops">{lis}</ol></li>'
+        panels += ''.join(f'<article class="jr-panel" data-jr-panel="{n}" style="--sc:var(--{tone})" aria-label="{unit} {n}">'
+                          f'<header><h3>{unit} {n}<small> من {total}</small></h3><span class="jr-in">{t(title)}</span></header>{html}</article>'
+                          for n, _, html in weeks_)
+    return (f'<div class="jr rv" id="{jid}" data-journey="{total}"><p class="jr-now" data-jr-now hidden></p>'
+            f'<ol class="jr-path" aria-label="{plain(label)}">{stops}</ol>'
+            f'<div class="jr-panels" aria-live="polite">{panels}</div>'
+            f'<div class="jr-nav"><button type="button" class="btn btn-ghost btn-sm" data-jr-prev>{ic("arrow-left", "i jr-flip")}<span>السابق</span></button>'
+            f'<button type="button" class="btn btn-soft btn-sm" data-jr-next><span>التالي</span>{ic("arrow-left")}</button></div></div>')
+
+
+def staff_fold(fid, icon, title, sub, inner):
+    """Working papers of the people who run a programme: on the page, one tap away, out of the visitor's reading path."""
+    return (f'<details class="fold jr-staff" id="{fid}"><summary><span class="fold-n" aria-hidden="true">{ic(icon)}</span>'
+            f'<span class="fold-t"><b>{t(title)}</b><small>{t(sub)}</small></span>{ic("chevron-down", "i fold-c")}</summary>'
+            f'<div class="jr-staff-b">{inner}</div></details>')
+
+
+def programme_hero(photo_html, kicker, title, hook, sub, buttons, extra='', cls=''):
+    """The opening of a programme page: a question to the reader, the way in, and people rather than a table."""
+    return f'''
+<section class="hero hero-page ph-hero {cls}">
+  <div class="wrap ph-grid">
+    <div class="ph-copy">
+      <span class="eyebrow rv">{kicker}</span>
+      <h1 class="rv">{title}</h1>
+      <p class="ph-hook rv">{hook}</p>
+      <p class="hero-lead rv">{sub}</p>
+      <div class="btns rv">{buttons}</div>
+      {extra}
+    </div>
+    <div class="ph-photo rv" aria-hidden="true">{photo_html}</div>
+  </div>
+</section>'''

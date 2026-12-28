@@ -32,6 +32,7 @@ async function open(opts = {}) {
   const { viewport = { width: 1440, height: 900 }, now = '2026-11-20T10:00:00', blockStorage = false, js = true, theme, ...rest } = opts;
   const ctx = await browser.newContext({ viewport, reducedMotion: 'reduce', javaScriptEnabled: js, acceptDownloads: true, ...rest });
   const p = await ctx.newPage();
+  await p.addInitScript(() => addEventListener('DOMContentLoaded', () => { const b = document.querySelector('[data-ch-all]'); if (b) b.click(); }));   // the chapters open (test-chapters.mjs tests them closed)
   const errs = [], net = [];
   p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_FAILED|net::/.test(m.text())) errs.push(m.text()); });
@@ -233,6 +234,7 @@ console.log('calendar-ics: escaping and folding (synthetic text injected before 
 {
   const c2 = await browser.newContext({ acceptDownloads: true });
   const q = await c2.newPage();
+  await q.addInitScript(() => addEventListener('DOMContentLoaded', () => { const b = document.querySelector('[data-ch-all]'); if (b) b.click(); }));   // the chapters open (test-chapters.mjs tests them closed)
   await q.route('**/fonts.g*/**', r => r.abort());
   await q.addInitScript(() => {
     document.addEventListener('readystatechange', () => {
@@ -361,6 +363,7 @@ console.log('review: corrupted storage');
 {
   const c3 = await browser.newContext({ reducedMotion: 'reduce' });
   const q = await c3.newPage();
+  await q.addInitScript(() => addEventListener('DOMContentLoaded', () => { const b = document.querySelector('[data-ch-all]'); if (b) b.click(); }));   // the chapters open (test-chapters.mjs tests them closed)
   const errs = [];
   q.on('pageerror', e => errs.push(e.message));
   await q.route('**/fonts.g*/**', r => r.abort());

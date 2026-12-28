@@ -665,7 +665,7 @@ class Fake {
   // migration 0034: «المؤمن القوي» and «إعداد القادة». Off unless a test sets c34. One active round per programme.
   c34init() {
     if (this.s34) return;
-    this.s34 = { rounds: [], apps: [], groups: [], cards: [], cands: [], evals: [] };
+    this.s34 = { rounds: [], apps: [], groups: [], cards: [], cands: [], evals: [], aims: [], projs: [], pages: [] };
   }
   c34rpc(name, body, c) {
     if (!this.c34) return err(404, 'PGRST202', 'Could not find the function public.' + name);
@@ -679,14 +679,14 @@ class Fake {
     const sum4 = (x, k) => x[k + '1'] + x[k + '2'] + x[k + '3'] + x[k + '4'];
     const cardOf = a => { const w = S.cards.filter(x => x.app_id === a.id).sort((x, y) => x.week - y.week).map(x => ({ week: x.week, s1: x.s1, s2: x.s2, s3: x.s3, s4: x.s4, total: sum4(x, 's'), note: x.note }));
       const t = k => w.reduce((n, x) => n + x[k], 0);
-      return { weeks: w, sums: { s1: t('s1'), s2: t('s2'), s3: t('s3'), s4: t('s4'), total: t('total'), weeks: w.length }, attended: [...(a.attended || [])].sort((x, y) => x - y) }; };
+      return { weeks: w, sums: { s1: t('s1'), s2: t('s2'), s3: t('s3'), s4: t('s4'), total: t('total'), weeks: w.length }, aims: S.aims.filter(x => x.app_id === a.id).sort((x, y) => x.week - y.week).map(({ week, aim, done }) => ({ week, aim, done })), attended: [...(a.attended || [])].sort((x, y) => x - y) }; };
     const grp = id => S.groups.find(g => g.id === id);
     const ivTotal = a => (a.i1 == null ? null : a.i1 + a.i2 + a.i3 + a.i4);
     const suggest = t => (t == null ? null : t >= 15 ? 'accepted' : t >= 11 ? 'waitlist' : 'declined');
     const avg = cid => { const e = S.evals.filter(x => x.cand_id === cid); return e.length ? Math.round(e.reduce((n, x) => n + sum4(x, 'c'), 0) / e.length * 100) / 100 : null; };
     const lj = (x, wide) => Object.assign({ id: x.id, full_name: x.full_name, team_name: x.team_name, has_account: !!x.user_id,
       nomination: { c1: x.c1, c2: x.c2, c3: x.c3, c4: x.c4, total: sum4(x, 'c'), reason: x.reason, by: prof(x.nominated_by).full_name },
-      status: x.status, review_note: x.review_note, attended: [...x.attended].sort((a, b) => a - b),
+      status: x.status, review_note: x.review_note, attended: [...x.attended].sort((a, b) => a - b), applied: [...(x.applied || [])], pages: S.pages.filter(g => g.cand_id === x.id).sort((a, b) => a.week - b.week),
       evals: S.evals.filter(e => e.cand_id === x.id).sort((a, b) => a.week - b.week).map(e => ({ week: e.week, c1: e.c1, c2: e.c2, c3: e.c3, c4: e.c4, total: sum4(e, 'c'), note: e.note })),
       avg: avg(x.id), practical_ok: x.practical_ok, practical_note: x.practical_note, safety_ok: x.safety_ok, score: x.score, result: x.result, medal: x.medal, final_at: x.final_at, created_at: x.created_at },
     wide ? { email: x.user_id ? prof(x.user_id).email : null } : {});
@@ -759,6 +759,53 @@ class Fake {
       S.cards = S.cards.filter(x => !(x.app_id === a.id && x.week === body.week));
       S.cards.push({ app_id: a.id, week: body.week, s1: body.s1, s2: body.s2, s3: body.s3, s4: body.s4, note: String(body.note || '').trim() || null });
       return ok({ ok: true, total: body.s1 + body.s2 + body.s3 + body.s4 });
+    }
+    // 0036: the week's step, the graduation project, the phase-two notebook
+    const run = id => (S.rounds.find(r => r.id === id) || {}).status === 'running';
+    const myApp = S.apps.find(x => x.user_id === me && x.status === 'accepted' && run(x.round_id));
+    if (name === 'yb_strong_aim_save') {
+      if (!myApp) return no('not_running');
+      if (String(body.aim || '').trim().length < 3) return no('invalid_data');
+      S.aims = S.aims.filter(x => !(x.app_id === myApp.id && x.week === body.week)); S.aims.push({ app_id: myApp.id, week: body.week, aim: body.aim.trim(), done: !!body.done });
+      return ok({ ok: true });
+    }
+    if (name === 'yb_strong_project_mine') {
+      const a = S.apps.find(x => x.user_id === me && x.status === 'accepted');
+      return ok(a && a.group_id ? { can_edit: run(a.round_id), project: S.projs.find(p => p.group_id === a.group_id) || null } : null);
+    }
+    if (name === 'yb_strong_project_save') {
+      if (!myApp) return no('not_running');
+      if (!myApp.group_id) return no('no_group');
+      const q = body.p || {}, g = grp(myApp.group_id);
+      let p = S.projs.find(x => x.group_id === g.id);
+      if (p && ['submitted', 'done'].includes(p.status)) return no('project_locked');
+      if (p && p.status === 'approved') {
+        if (String(q.result || '').length < 10 || !/^\d+$/.test(q.people) || !/^\d+$/.test(q.hours)) return no('invalid_data');
+        Object.assign(p, { result: q.result, people: +q.people, hours: +q.hours }); this.notify([g.mentor_id], 'strong_project_new', { group: g.name, title: p.title, result: true });
+        return ok({ ok: true, status: 'approved' });
+      }
+      if (String(q.title || '').length < 3) return no('invalid_data');
+      if (q.submit && [q.need, q.idea, q.plan].some(v => String(v || '').length < 5)) return no('project_incomplete');
+      if (!p) { p = { group_id: g.id, status: 'draft', note: null, result: null, people: null, hours: null }; S.projs.push(p); }
+      Object.assign(p, { title: q.title, need: q.need, idea: q.idea, plan: q.plan, place: q.place, on_date: q.on_date || null }); if (q.submit) { p.status = 'submitted'; this.notify([g.mentor_id], 'strong_project_new', { group: g.name, title: p.title, result: false }); }
+      return ok({ ok: true, status: p.status });
+    }
+    if (name === 'yb_strong_projects_list') return ok(S.groups.filter(g => (admin || g.mentor_id === me) && S.rounds.some(r => r.id === g.round_id && r.status !== 'done')).map(g => ({ group_id: g.id, group: g.name, mine: g.mentor_id === me, project: S.projs.find(p => p.group_id === g.id) || null })));
+    if (name === 'yb_strong_project_decide') {
+      const g = grp(body.group_id), p = g && S.projs.find(x => x.group_id === g.id);
+      if (!g || !(admin || g.mentor_id === me)) return raise();
+      if (!p || !((p.status === 'submitted' && ['approved', 'returned'].includes(body.status)) || (p.status === 'approved' && ['returned', 'done'].includes(body.status)))) return no('bad_step');
+      if (body.status === 'returned' && !String(body.note || '').trim()) return no('note_needed');
+      if (body.status === 'done' && !p.result) return no('no_result');
+      p.status = body.status; p.note = String(body.note || '').trim() || null;
+      this.notify(S.apps.filter(a => a.group_id === g.id).map(a => a.user_id), 'strong_project', { status: p.status, title: p.title });
+      return ok({ ok: true });
+    }
+    if (name === 'yb_lead_page_save') {
+      const x = S.cands.find(y => y.user_id === me && y.status === 'accepted' && run(y.round_id));
+      if (!x) return no('not_running');
+      S.pages = S.pages.filter(g => !(g.cand_id === x.id && g.week === body.week)); S.pages.push(Object.assign({ cand_id: x.id }, body));
+      return ok({ ok: true });
     }
     if (name === 'yb_lead_mine') {
       const x = S.cands.filter(y => y.user_id === me && y.status !== 'withdrawn').sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
@@ -888,7 +935,7 @@ class Fake {
       cands: r ? S.cands.filter(x => x.round_id === r.id).map(x => lj(x, true)) : [] });
     }
     const cand = S.cands.find(x => x.id === body.id);
-    if (/^yb_lead_(review|eval_save|attend_set|final)$/.test(name) && !cand) return no('not_found');
+    if (/^yb_lead_(review|eval_save|attend_set|apply_set|final)$/.test(name) && !cand) return no('not_found');
     const crun = () => S.rounds.some(r => r.id === cand.round_id && r.status === 'running');
     if (name === 'yb_lead_review') {
       if (!['nominated', 'accepted', 'declined'].includes(body.status)) return no('invalid_data');
@@ -909,6 +956,10 @@ class Fake {
       if (!crun()) return no('not_running');
       cand.attended = cand.attended.filter(w => w !== body.week).concat(body.present ? [body.week] : []);
       return ok({ ok: true, attended: cand.attended.length });
+    }
+    if (name === 'yb_lead_apply_set') {
+      if (!crun()) return no('not_running');
+      cand.applied = (cand.applied || []).filter(w => w !== body.week).concat(body.done ? [body.week] : []); return ok({ ok: true, applied: cand.applied.length });
     }
     if (name === 'yb_lead_final') {
       if (cand.status !== 'accepted') return no('not_accepted');
@@ -1142,7 +1193,7 @@ class Fake {
     if (/^yb_(team_links_set|place_save|place_hide|album_\w+|albums_list|library_save|library_remove)$/.test(name)) return this.c27rpc(name, body || {}, c);
     if (/^yb_feedback_(mine|save|open|close|board)$/.test(name)) return this.c32rpc(name, body || {}, c);
     if (/^yb_(my_seasons|season_admin|season_files|season_close|season_start|season_edit)$/.test(name)) return this.c33rpc(name, body || {}, c);
-    if (/^yb_(strong_(mine|apply|withdraw|pledge_sign|mentor|mentor_sign|card_save|rating|admin|interview|decide|group_save|group_remove|assign|attend_set)|lead_(mine|noms_mine|nominate|remove|admin|review|eval_save|attend_set|final)|prog_round_(save|status|delete))$/.test(name)) return this.c34rpc(name, body || {}, c);
+    if (/^yb_(strong_(mine|apply|withdraw|pledge_sign|mentor|mentor_sign|card_save|rating|admin|interview|decide|group_save|group_remove|assign|attend_set|aim_save|project_mine|project_save|projects_list|project_decide)|lead_(mine|noms_mine|nominate|remove|admin|review|eval_save|attend_set|page_save|apply_set|final)|prog_round_(save|status|delete))$/.test(name)) return this.c34rpc(name, body || {}, c);
     const admin = c.role === 'admin';
     const SIG = { publish_state: ['state', 'prev'], yb_seek_adults: [], yb_seek_adult_confirm: ['target', 'ok'], yb_seek_me: [], yb_seek_save: ['p'], yb_seek_stop: [], yb_seek_guardian: ['code'], yb_guardian_seekers: [], yb_seek_guardian_revoke: ['seeker'], yb_seek_pool: [],
       yb_invite_send: ['seeker'], yb_invite_cancel: ['id'], yb_invite_answer: ['id', 'accept'], yb_set_transfers: ['allow'], yb_seek_stats: [],
@@ -4090,7 +4141,7 @@ section('demo mode: why sign up + three demo users, no admin, no backend');
   await S1.goto(`${ORIGIN}/index.html`);
   check('…the cleanup runs on every page (home page too)', await ok(S1.waitForFunction(() => localStorage.getItem('yanabee-session-v1') === null, null, { timeout: 4000 })));
   await S1.waitForLoadState('load'); await sleep(300);   // the home page's status strip asks for the public count after load
-  check('…the home page asked the real backend only for the public team count, the public announcements, the picked projects and the public library, signed out', fake.log.every(l => /yb_registration_stats|\/yb_announcements$|\/rpc\/yb_public_projects$|\/rpc\/yb_library_list$|\/rpc\/yb_ads_live$/.test(l.path) && l.who === 'anon'), JSON.stringify(fake.log.map(l => l.path + ':' + l.who)));
+  check('…the home page asked the real backend only for the public team count, the public announcements, the picked projects, the public library and the open programmes, signed out', fake.log.every(l => /yb_registration_stats|\/yb_announcements$|\/rpc\/yb_public_projects$|\/rpc\/yb_library_list$|\/rpc\/yb_ads_live$|\/rpc\/yb_prog_public$/.test(l.path) && l.who === 'anon'), JSON.stringify(fake.log.map(l => l.path + ':' + l.who)));
   fake.log = [];   // the demo checks below count requests from here
   await S1.goto(`${ORIGIN}/account.html`); await settle(S1);
   check('with a real backend the page still offers sign-up AND the demo side by side', (await S1.locator('[data-demo]').count()) === 3 && (await S1.locator('#panel-login').isVisible()) && /ليش تنشئ حسابًا؟/.test(await text(S1)));
@@ -4706,6 +4757,7 @@ section('projects and initiatives (0008): the leader documents with private phot
     const ht = await V.locator('[data-yb-projects]').innerText();
     check('home page: «من مشاريع الفرق» shows the picked work with its team', /سقيا عمّال المدرسة/.test(ht) && /فريق/.test(ht));
     check('home page: no member names and no review note in the strip', !NAMES.some(n => ht.includes(n)) && !/أضيفوا صورة/.test(ht));
+    await V.locator('[data-yb-projects]').scrollIntoViewIfNeeded();   // its photo is lazy: it loads as the visitor gets near
     await V.waitForFunction(() => [...document.querySelectorAll('[data-yb-projects] img')].some(i => i.complete && i.naturalWidth > 0), null, { timeout: 8000 });
     check('home page: its photo loads through a signed link', (await V.locator('[data-yb-projects] img').count()) >= 1 && /صورة من عمل/.test(await V.locator('[data-yb-projects] img').first().getAttribute('alt')));
     check('home page: read signed out (the public function and the signed links only)', fake.log.slice(before).filter(l => /yb_public_projects|object\/sign/.test(l.path)).every(l => l.who === 'anon')
@@ -8328,6 +8380,61 @@ section('programmes: «المؤمن القوي» and «إعداد القادة»
   check('the mentor console clean (0034)', MT.errs.length === 0, MT.errs.join('|'));
   await close(MT);
 
+  /* ---- 0036: «أسبوعك», the week's step, the graduation project from the plan to the result ---- */
+  {
+    const G = () => S().projs[0];
+    let P = await open(fake, { label: 'c36-youth', mobile: true });
+    await settle(P); await signInOk(P, 'y34@t.test');
+    let B = P.locator('[data-programmes]');
+    await B.locator('[data-pg-week="2"]').waitFor({ timeout: 8000 });
+    check('«أسبوعك: 2 من 12» after week 1 is written, with the plan of week 2 from the file', /أسبوعك: 2 من 12/.test(await txt(B)) && (await B.locator('[data-pg-week] .a-wk-l li').count()) >= 2);
+    await B.locator('[data-fk="wk-aim"]').fill('أجري عشر دقائق بعد الفجر');
+    await B.locator('form[aria-label="خطوتي هذا الأسبوع"] button[type=submit]').click();
+    await B.locator('[data-fk="wk-done"]').click();
+    await until(P, () => S().aims.some(a => a.done));
+    check('the step of the week is saved, then marked done', S().aims.length === 1 && S().aims[0].week === 2 && S().aims[0].done === true);
+    await B.locator('[data-fk="pj-open"]').click();
+    await B.locator('[data-fk="pj-title"]').fill('مكتبة المدخل');
+    await B.locator('form[aria-label="خطة مشروع التخرج"] button[type=submit]').click();
+    await until(P, () => P.locator('[data-pg-project] .a-live-msg:not([hidden])').count());
+    await B.locator('[data-pg-project] .a-live-msg:not([hidden])').waitFor({ timeout: 8000 });
+    check('an incomplete plan is refused, and what was typed stays', /أكمل الحاجة والفكرة/.test(await txt(B)) && (await B.locator('[data-fk="pj-title"]').inputValue()) === 'مكتبة المدخل');
+    await B.locator('[data-fk="pj-need"]').fill('أطفال العمارة بلا كتب'); await B.locator('[data-fk="pj-idea"]').fill('رفّ كتب مشترك'); await B.locator('[data-fk="pj-plan"]').fill('نجمع ثم نركّب ثم نفتتح');
+    await B.locator('form[aria-label="خطة مشروع التخرج"] button[type=submit]').click();
+    await B.locator('[data-pg-project="submitted"]').waitFor({ timeout: 8000 });
+    check('the plan goes to the mentor, who is told', G().status === 'submitted' && fake.notes.some(n => n.kind === 'strong_project_new' && n.user_id === mentor.id));
+    check('375px: nothing wider than the screen', await P.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    check('the youth console clean (0036)', P.errs.length === 0, P.errs.join('|'));
+    await close(P);
+    let M = await open(fake, { label: 'c36-mentor', mobile: true });
+    await settle(M); await signInOk(M, 'mentor34@t.test');
+    let R = M.locator('[data-pj-review="mentor"]');
+    await R.locator(`[data-fk="pj-back-${G().group_id}"]`).click({ timeout: 8000 });
+    await R.locator('.a-live-msg:not([hidden])').waitFor({ timeout: 8000 });
+    check('sending a plan back needs a reason', /ما الذي يحتاج إلى تعديل/.test(await txt(R)) && G().status === 'submitted');
+    await R.locator(`[data-fk="pj-ok-${G().group_id}"]`).click();
+    await until(M, () => G().status === 'approved');
+    check('«اعتمد الخطة» approves; the group is told', G().status === 'approved' && fake.notes.some(n => n.kind === 'strong_project' && n.user_id === youth.id));
+    check('the mentor sees the step', (await M.locator('[data-sm-aim]').count()) === 1);
+    await close(M);
+    P = await open(fake, { label: 'c36-youth-2', mobile: true });
+    await settle(P); await signInOk(P, 'y34@t.test');
+    B = P.locator('[data-programmes]');
+    await B.locator('[data-fk="pj-result"]').fill('افتتحنا الرفّ وفيه خمسون كتابًا', { timeout: 8000 });
+    await B.locator('[data-fk="pj-people"]').fill('٤٠'); await B.locator('[data-fk="pj-hours"]').fill('25');
+    await B.locator('form[aria-label="نتيجة المشروع"] button[type=submit]').click();
+    await until(P, () => G().people === 40);
+    check('the result: 40 people (Arabic digits), 25 hours', G().people === 40 && G().hours === 25);
+    await close(P);
+    M = await open(fake, { label: 'c36-mentor-2' });
+    await settle(M); await signInOk(M, 'mentor34@t.test');
+    await M.locator(`[data-fk="pj-done-${G().group_id}"]`).click({ timeout: 8000 });
+    await until(M, () => G().status === 'done');
+    check('the mentor closes the project after reading the result', G().status === 'done');
+    check('the mentor console clean (0036)', M.errs.length === 0, M.errs.join('|'));
+    await close(M);
+  }
+
   /* ---- the team leader nominates; the admin reviews, evaluates, gives the result ---- */
   const L = await open(fake, { label: 'c34-leader' });
   await settle(L); await signInOk(L, 'l34@t.test');
@@ -8387,6 +8494,25 @@ section('programmes: «المؤمن القوي» and «إعداد القادة»
   await LD.locator(`[data-fk="la-att-${cand.id}-1"]`).click();
   await until(A, () => cand.attended.includes(1));
   check('attendance: meeting 1 marked present', cand.attended.length === 1);
+  // 0036: the applications, and the candidate's notebook
+  await LD.locator(`[data-fk="la-app-${cand.id}-3"]`).waitFor({ timeout: 8000 });
+  await LD.locator(`[data-fk="la-app-${cand.id}-3"]`).click();
+  await until(A, () => (cand.applied || []).length === 1);
+  check('the admin records the application of week 3', JSON.stringify(cand.applied) === '[3]');
+  {
+    const N = await open(fake, { label: 'c36-cand', mobile: true });
+    await settle(N); await signInOk(N, 's34@t.test');
+    const B = N.locator('[data-programmes]');
+    await B.locator('[data-pg-lweek="1"]').waitFor({ timeout: 8000 });
+    await B.locator('[data-fk="lp-task"]').fill('قيادة فقرة التعارف'); await B.locator('[data-fk="lp-skill"]').fill('الإصغاء');
+    await B.locator('[data-lead-page] button[type=submit]').click();
+    await until(N, () => S().pages.length === 1);
+    await B.locator('[data-lead-pages] tbody tr').waitFor({ timeout: 8000 });
+    check('the candidate writes week 1 of «دفتر القيادة والأثر» and sees 1 application of 4', S().pages[0].week === 1 && /التطبيقات العملية: 1/.test(await txt(B)));
+    check('375px: the notebook fits', await N.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    check('the candidate console clean (0036)', N.errs.length === 0, N.errs.join('|'));
+    await close(N);
+  }
   await LD.locator(`[data-fk="lf-prac-${cand.id}"]`).waitFor({ timeout: 8000 });
   await LD.locator(`[data-fk="lf-prac-${cand.id}"]`).check();
   await LD.locator(`[data-fk="lf-safe-${cand.id}"]`).check();

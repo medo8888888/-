@@ -27,6 +27,7 @@ const allErrs = [], netReqs = [];
 async function open(file = 'method.html', opts = {}, { clock = false, blockStorage = false, js = true } = {}) {
   const ctx = await browser.newContext({ reducedMotion: 'reduce', javaScriptEnabled: js, ...opts });
   const p = await ctx.newPage();
+  await p.addInitScript(() => addEventListener('DOMContentLoaded', () => { const b = document.querySelector('[data-ch-all]'); if (b) b.click(); }));   // the chapters open (test-chapters.mjs tests them closed)
   const errs = [];
   p.on('pageerror', e => { errs.push(e.message); allErrs.push(file + ': ' + e.message); });
   p.on('console', m => {

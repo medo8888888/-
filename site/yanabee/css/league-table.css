@@ -132,7 +132,7 @@
   .lt-table th,.lt-table td{border-color:#999}
   body.print-league-table>*:not(main){display:none!important}
   body.print-league-table main>*:not(#c-league){display:none!important}
-  body.print-league-table #c-league>.wrap>*:not(#league-table){display:none!important}
+  body.print-league-table #c-league>.wrap>*:not(.ch-panel):not(#league-table),body.print-league-table #c-league .ch-panel>*:not(#league-table){display:none!important}
   body.print-league-table #league-table>*:not(.lt-print):not(.lt-h){display:none!important}
   body.print-league-table #league-table{display:block!important;margin:0}
   body.print-league-table .lt-print-only{display:block}

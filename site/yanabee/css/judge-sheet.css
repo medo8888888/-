@@ -153,7 +153,7 @@
   .jsh{display:none!important}
   body.print-judge-sheet>*:not(main){display:none!important}
   body.print-judge-sheet main>*:not(#c-axes){display:none!important}
-  body.print-judge-sheet #c-axes>.wrap>*:not(#c-score){display:none!important}
+  body.print-judge-sheet #c-axes>.wrap>*:not(.ch-panel):not(#c-score),body.print-judge-sheet #c-axes .ch-panel>*:not(#c-score){display:none!important}
   body.print-judge-sheet #c-score>*:not(.jsh){display:none!important}
   body.print-judge-sheet #c-axes{padding:0}
   body.print-judge-sheet .jsh{display:block!important;margin:0;padding:0;border:0;box-shadow:none;background:none}

@@ -259,3 +259,40 @@ html.intro-on .hero-home .hero-visual{opacity:0;transition:none}
   .cb-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
   .cb-more{grid-template-columns:1fr}
 }
+
+/* ==========================================================================
+   The calm home page (owner, 28 Dec 2026: "the stuff in order, so when you see the page you are relaxed").
+   One story: what it is, how it works, the teams, the competition now, what comes after, the Quran initiative,
+   try it, then the details folded. One idea per screen, one accent colour, no boxes inside boxes.
+   ========================================================================== */
+.hero.hero-photo .hp-inner{padding-bottom:clamp(36px,6vh,72px)}
+.how-grid{gap:clamp(24px,3vw,40px)}
+.how-step{padding:0;background:none;border:0;border-radius:0}
+.how-step .how-n{position:static;display:grid;place-items:center;width:44px;height:44px;margin-bottom:16px;border-radius:50%;background:var(--brand);color:var(--on-brand);font:700 1.15rem/1 var(--font-h)}
+.how-step h3{font-size:1.2rem}
+.cband{padding-block:clamp(64px,9vw,112px);background:var(--bg-2)}
+.cb-card{padding:0;border:0;background:none;gap:clamp(28px,5vw,72px);align-items:center}
+.cb-copy h2{margin:0 0 10px;font-size:clamp(1.65rem,3.2vw,2.5rem);line-height:1.35}
+.cb-copy>p{font-size:1.08rem;margin-bottom:26px}
+.cb-split{margin-bottom:28px}
+.cb-side{gap:22px}
+.cb-facts{gap:20px 24px}
+.cb-facts li{padding:0;border:0;border-radius:0;background:none}
+.cb-facts b{font-size:1.3rem}
+.cb-facts span{font-size:.92rem}
+.pl-card,.qp-card{border-block-start:1px solid var(--line)}
+.measure{background:var(--surface-2)}
+.qp-grid{margin-top:clamp(26px,3vw,38px);gap:clamp(24px,3vw,40px)}
+.qp-card{padding:0;border:0;border-radius:0;background:none}
+.quran-home .doc{margin-top:clamp(28px,3.4vw,44px)}
+.mores{display:grid;gap:12px}
+.doc[id]{scroll-margin-top:96px}
+.more-body{padding:22px clamp(16px,2.4vw,26px) 26px;border-top:1px solid var(--line)}
+.more-body .pl-card,.more-body .road-step{background:var(--surface-2);border-color:transparent}
+@media(max-width:900px){.cb-card{padding:0}}
+@media(max-width:640px){
+  .how-step{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:16px}
+  .how-step .how-n{grid-row:1/3;margin:0}
+  .cb-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.hero-photo .hp-inner{width:min(calc(100% - 2 * var(--gut,24px)),1100px);max-width:none;padding-inline:0}

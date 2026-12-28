@@ -6,6 +6,8 @@
 //                            [اسم الجمعية / المؤسسة] stays for whoever sends the letter to fill.
 //   [data-strong-status]     «التسجيل مفتوح …» / «التسجيل مغلق …» from yb_prog_public; stays hidden when the site is
 //                            not connected, the read fails, or the admin has not opened a round.
+//   [data-strong-try]        the card to try: four 0-5 marks drawn as a shape. Nothing is saved or sent.
+//   [data-strong-impact]     the graduation projects finished so far, in three numbers (yb_prog_public.impact, 0036).
 //   [data-print-strong]      prints the blank strength card only (comp.js __yanabeePrintOnly + strong.css @media print).
 (() => {
   'use strict';
@@ -52,8 +54,25 @@
   });
 
   $$('[data-print-strong]').forEach(b => b.addEventListener('click', () => {
+    const d = b.closest('details'); if (d) d.open = true;
     if (window.__yanabeePrintOnly) window.__yanabeePrintOnly('print-strong'); else window.print();
   }));
+
+  // the shape of the week: up the body, right the mind, down training and volunteering, left conduct
+  $$('[data-strong-try]').forEach(box => {
+    const ins = $$('[data-yt]', box), shape = $('[data-yt-shape]', box), sum = $('[data-yt-sum]', box), tip = $('[data-yt-tip]', box);
+    const names = ins.map(i => $(`label[for="${i.id}"]`, box).textContent);
+    const draw = () => {
+      const v = ins.map(i => Number(i.value)), r = v.map(n => 6 + n / 5 * 84);
+      shape.setAttribute('d', `M0 ${-r[0]}L${r[1]} 0 0 ${r[2]} ${-r[3]} 0Z`);
+      ins.forEach((i, k) => { i.parentElement.querySelector('output').textContent = v[k]; });
+      const total = v.reduce((a, b) => a + b, 0), low = Math.min(...v);
+      sum.textContent = total;
+      tip.textContent = total === 20 ? 'أسبوع مكتمل. ثبّته في الأسبوع القادم.' : `ابدأ الأسبوع القادم من: ${names[v.indexOf(low)]}.`;
+    };
+    ins.forEach(i => i.addEventListener('input', draw));
+    draw();
+  });
 
   async function status() {
     const box = $('[data-strong-status]');
@@ -61,7 +80,13 @@
     if (!box || !YB || !YB.configured || !YB.rpc) return;
     let r = null;
     try { r = await YB.rpc('yb_prog_public', {}); } catch (e) { return; }
+    const im = r && r.ok && r.data && r.data.impact, ib = $('[data-strong-impact]');
+    if (im && im.projects && ib) {
+      ib.textContent = `أثر مشاريع التخرج حتى الآن: ${im.projects} مشروع منجز، وصل إلى ${im.people} شخص، في ${im.hours} ساعة تطوع.`;
+      ib.hidden = false;
+    }
     const p = r && r.ok && r.data && r.data.strong;
+    if (p) window.dispatchEvent(new CustomEvent('yb:programme', { detail: p }));
     if (!p || !p.status) return;
     const t = $('[data-strong-status-t]', box);
     if (p.status === 'open') {

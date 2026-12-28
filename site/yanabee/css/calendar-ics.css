@@ -59,7 +59,7 @@ label.ics-row:hover{border-color:var(--line-2)}
   .ics{display:none!important}  /* a full-page print keeps the timeline itself, not the controls */
   body.print-ics>*:not(main){display:none!important}
   body.print-ics main>*:not(#c-plan){display:none!important}
-  body.print-ics #c-plan>.wrap>*:not(#c-timeline){display:none!important}
+  body.print-ics #c-plan>.wrap>*:not(.ch-panel):not(#c-timeline),body.print-ics #c-plan .ch-panel>*:not(#c-timeline){display:none!important}
   body.print-ics #c-timeline>*:not(.ics){display:none!important}
   body.print-ics .ics{display:grid!important;box-shadow:none;border:0;padding:0;max-width:none;gap:8px}
   body.print-ics .ics-set>.ics-bulk,body.print-ics .ics-leg,body.print-ics .ics-wkpick,body.print-ics .ics-status,
