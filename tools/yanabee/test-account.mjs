@@ -5704,6 +5704,7 @@ section('the phone dashboard: a bottom bar like the apps, «المزيد», and 
   check('«المزيد» lists all 17 admin tabs', (await A.locator('[data-more] .a-more-s').count()) === 17);
   await A.locator('[data-more] [data-fk=more-people]').click();
   await A.waitForSelector('#ap-people', { timeout: 6000 }).catch(() => {});
+  await A.waitForFunction(() => document.querySelector('[data-dock=more]').classList.contains('on'), null, { timeout: 6000 }).catch(() => {});   // the bar is redrawn on the next frame
   check('a tab from «المزيد» (الأشخاص) opens, and «المزيد» lights up', (await A.locator('#at-people').getAttribute('aria-selected')) === 'true' && await A.locator('[data-dock=more]').evaluate(b => b.classList.contains('on')));
   check('admin console clean (phone bar)', A.errs.length === 0, A.errs.join('|'));
   await close(A);
