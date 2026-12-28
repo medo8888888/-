@@ -53,7 +53,7 @@ language plpgsql security definer
 set search_path = public, pg_temp
 as $$
 begin
-  delete from public.yb_entries;
+  delete from public.yb_entries where true;   -- the API refuses a delete without a where (safeupdate)
   return null;
 end $$;
 drop trigger if exists yb_entries_season on public.yb_seasons;
