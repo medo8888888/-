@@ -1,8 +1,8 @@
 // register.html: team registration form (competition.txt c-form) + parent consent copies (c-consent).
 // A draft in localStorage, a printable form, consent copies, copyable text, a WhatsApp link to the organisers' number.
-// With the backend configured (yb-config.js) two more things: «أرسل التسجيل» sends the checked form once
-// (yb_register_team, supabase/migrations/0005_yb_register_fee.sql) and returns a request number; «تابع طلبك» shows
-// the team checklist from that number + the leader's phone (yb_track_request). Nothing else leaves the page.
+// That form is for paper and sends nothing. Online (migration 0037): «اطلب دخول فريقك» sends the leader's short request
+// (yb_entry_ask); «تابع طلبك» shows the admin's answer and then the team's link, who has written and the final send
+// (yb_track_request, yb_entry_drop, yb_entry_send); ?join=CODE shows only the member's own form (yb_join_look / _write).
 (() => {
   const WA = '905305175431'; // c-ad-how «للتسجيل والاستفسار: 05305175431» in international form without + (Turkey, 90)
   const KEY = 'yanabee-reg-draft';
@@ -208,8 +208,6 @@
     }
     errBox.hidden = true;
     $('[data-done-sum]', done).textContent = summary();
-    const sb = $('[data-send-box]', done);
-    if (sb) { sb.hidden = !ONLINE; $('[data-send-err]', done).hidden = true; }
     const wa = $('[data-wa]', done);
     if (WA) { wa.href = `https://wa.me/${WA}?text=${encodeURIComponent(text())}`; wa.hidden = false; $('[data-wa-note]', done).hidden = true; }
     done.hidden = false;
@@ -282,78 +280,140 @@
     setTimeout(() => { span.textContent = old; }, 2200);
   });
 
-  /* ---------------- online: send once, get a request number ---------------- */
+  /* ---------------- online: the short request ---------------- */
   const readSent = () => { try { const v = JSON.parse(localStorage.getItem(SENT_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
   const writeSent = list => { try { localStorage.setItem(SENT_KEY, JSON.stringify(list.slice(0, 5))); } catch (e) { /* storage blocked */ } };
   const fmtRef = ref => (window.YBChecklist ? YBChecklist.fmtRef(ref) : ref);
-  const payload = () => ({
-    team: F('team').value.trim(), leader: F('leader').value.trim(), phone: F('phone').value.trim(),
-    email: F('email').value.trim() || null, area: F('area').value.trim() || null,
-    members: named().map((m, i) => ({ name: i === 0 ? F('leader').value.trim() : m.n, age: Number(digits(m.a)) || null, contact: m.c })),
-    reciter1: F('rec1').value, reciter2: F('rec2').value, chess: F('chess').value,
-    coordinator: F('coord').value || null, idea: F('idea').value.trim() || null,
-    pledges: $$('input[type=checkbox][required]', form).every(c => c.checked)
-  });
-  const waSent = (team, ref) => `https://wa.me/${WA}?text=${encodeURIComponent(`السلام عليكم، سجّلنا فريق «${team}» في مسابقة ينابيع. رقم الطلب: ${fmtRef(ref)}`)}`;
+  const waSent = (team, ref) => `https://wa.me/${WA}?text=${encodeURIComponent(`السلام عليكم، طلبنا دخول ${teamName(team)} في مسابقة ينابيع. رقم الطلب: ${fmtRef(ref)}`)}`;
+  const teamName = n => (/^فريق\s/.test(n) ? `«${n}»` : `فريق «${n}»`);
+  const offline = r => r.error === 'network' || r.error === 'timeout';
   const elx = (tag, attrs, ...kids) => {
     const n = document.createElement(tag);
     Object.entries(attrs || {}).forEach(([k, v]) => { if (v === null || v === undefined || v === false) return; if (k === 'text') n.textContent = v; else n.setAttribute(k, v === true ? '' : v); });
     kids.forEach(k => { if (k !== null && k !== undefined) n.append(k); });
     return n;
   };
-  const sentBox = $('[data-sent]', done);
-  const showSent = (team, ref, phone, again) => {
-    const copyB = elx('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'data-copy-ref': true }, elx('span', { text: 'انسخ الرقم' }));
-    copyB.addEventListener('click', async () => {
+  // a button that copies text and says so for two seconds
+  const copyBtn = (text, label, did, attrs) => {
+    const b = elx('button', { type: 'button', class: 'btn btn-ghost btn-sm', ...attrs }, elx('span', { text: label }));
+    b.addEventListener('click', async () => {
       let okc = false;
-      try { await navigator.clipboard.writeText(fmtRef(ref)); okc = true; } catch (e) { okc = false; }
-      copyB.firstChild.textContent = okc ? 'نُسخ الرقم' : 'تعذّر النسخ';
-      setTimeout(() => { copyB.firstChild.textContent = 'انسخ الرقم'; }, 2200);
+      try { await navigator.clipboard.writeText(text); okc = true; } catch (e) { okc = false; }
+      b.firstChild.textContent = okc ? did : 'تعذّر النسخ';
+      setTimeout(() => { b.firstChild.textContent = label; }, 2200);
     });
-    const trackB = elx('button', { type: 'button', class: 'btn btn-primary btn-sm', 'data-go-track': true }, elx('span', { text: 'تابع حالة الطلب' }));
-    trackB.addEventListener('click', () => runTrack(ref, phone, true));
-    const wa = elx('a', { class: 'btn btn-ghost btn-sm', href: waSent(team, ref), target: '_blank', rel: 'noopener', 'data-wa-sent': true }, elx('span', { text: 'أبلغ الإدارة عبر واتساب' }));
-    const claim = elx('a', { class: 'btn btn-ghost btn-sm', href: `account.html?claim=${encodeURIComponent(ref)}`, 'data-claim-link': true }, elx('span', { text: 'أنشئ حساب قائد واربط الفريق' }));
+    return b;
+  };
+  // the site's one install button (js/pwa.js shows it only where the browser can install)
+  const installBtn = () => elx('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'data-pwa-install': true, hidden: true }, elx('span', { text: 'ثبّت التطبيق على هاتفك' }));
+  const showInstall = () => { if (window.YBPWA && YBPWA.refresh) YBPWA.refresh(); };
+  const say = (box, text, el) => { box.textContent = text; box.hidden = !text; if (el) { el.setAttribute('aria-invalid', 'true'); el.focus(); } };
+  const busy = async (btn, text, fn) => {
+    const l = $('span', btn), old = l.textContent;
+    btn.disabled = true; l.textContent = text;
+    try { return await fn(); } finally { btn.disabled = false; l.textContent = old; }
+  };
+
+  const ask = $('[data-ask]');
+  const sentBox = $('[data-sent]');
+  const showSent = (team, ref, phone, again) => {
+    const more = elx('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'data-ask-more': true }, elx('span', { text: 'اطلب لفريق آخر' }));
+    more.addEventListener('click', () => { sentBox.hidden = true; ask.reset(); ask.hidden = false; ask.elements.team.focus(); });
     sentBox.replaceChildren(
-      elx('h4', { text: again ? 'وصل طلبكم من قبل: هذا رقمه' : 'وصل تسجيل فريقكم إلى إدارة المسابقة' }),
-      elx('div', { class: 'sent-ref' }, elx('span', { text: 'رقم الطلب' }), elx('b', { 'data-ref': true, text: fmtRef(ref) }), copyB),
-      elx('p', { class: 'f-hint', text: 'احتفظ بالرقم: تتابع به حالة الفريق مع رقم هاتف القائد. حُفظ أيضًا على هذا الجهاز.' }),
-      elx('ol', { class: 'sent-next' },
-        elx('li', { text: 'سدّد رسوم الفريق لمسؤول التسجيل مقابل إيصال.' }),
-        elx('li', { text: 'اطبع موافقات أولياء الأمور، ووقّعها كل ولي أمر، ثم سلّمها.' }),
-        elx('li', { text: 'تابع حالة الطلب هنا، أو أنشئ حساب قائد واربط الفريق به لتصلك التنبيهات.' })),
-      elx('div', { class: 'btns' }, trackB, wa, claim));
+      elx('h3', { text: again ? 'وصل طلبكم من قبل: هذا رقمه' : 'وصل طلبكم، والآن ننتظر موافقة الإدارة' }),
+      elx('div', { class: 'sent-ref' }, elx('span', { text: 'رقم الطلب' }), elx('b', { 'data-ref': true, text: fmtRef(ref) }), copyBtn(fmtRef(ref), 'انسخ الرقم', 'نُسخ الرقم', { 'data-copy-ref': true })),
+      elx('p', { class: 'f-hint', text: 'احتفظ بالرقم. تجد جواب الإدارة في «تابع طلبك» على هذه الصفحة، وحين توافق يظهر هناك رابط فريقك.' }),
+      elx('div', { class: 'btns' },
+        elx('a', { class: 'btn btn-ghost btn-sm', href: waSent(team, ref), target: '_blank', rel: 'noopener', 'data-wa-sent': true }, elx('span', { text: 'أبلغ الإدارة عبر واتساب' })), installBtn(), more));
+    ask.hidden = true;
     sentBox.hidden = false;
+    showInstall();
     sentBox.focus({ preventScroll: true });
     sentBox.scrollIntoView({ block: 'center', behavior: 'smooth' });
   };
-  const sendBtn = $('[data-send]', done);
-  if (sendBtn) sendBtn.addEventListener('click', async () => {
-    if (!ONLINE || sendBtn.disabled) return;
-    const errs = validate();
-    const sendErr = $('[data-send-err]', done);
-    if (errs.length) { sendErr.textContent = 'تغيّرت الاستمارة: اضغط «تحقق من الاستمارة» أولًا.'; sendErr.hidden = false; return; }
-    sendErr.hidden = true;
-    const label = $('span', sendBtn), old = label.textContent;
-    sendBtn.disabled = true; label.textContent = 'جارٍ الإرسال…';
-    const p = payload();
-    const r = await YBX.rpc('yb_register_team', { p });
-    sendBtn.disabled = false; label.textContent = old;
-    if (!r.ok || !r.data || !r.data.ref) {
-      sendErr.textContent = r.error === 'network' || r.error === 'timeout'
-        ? 'لم يُرسل التسجيل: تحقق من الاتصال ثم اضغط «أرسل التسجيل» مرة أخرى. بياناتك محفوظة في هذا المتصفح.'
-        : YBX.errorText(r);
-      sendErr.hidden = false;
-      return;
+  if (ask) {
+    ask.hidden = !ONLINE;
+    $('[data-ask-off]').hidden = ONLINE;
+    ask.addEventListener('input', e => { e.target.removeAttribute('aria-invalid'); $('[data-ask-err]', ask).hidden = true; });
+    ask.addEventListener('submit', async e => {
+      e.preventDefault();
+      const A = ask.elements, err = $('[data-ask-err]', ask), v = n => A[n].value.trim(), age = +digits(v('age'));
+      $$('[aria-invalid]', ask).forEach(el => el.removeAttribute('aria-invalid'));
+      const bad = v('team').length < 2 ? ['team', 'اكتب اسم الفريق.'] : v('leader').length < 2 ? ['leader', 'اكتب اسم قائد الفريق.']
+        : !(age >= 4 && age <= 100) ? ['age', 'اكتب عمر القائد.'] : digits(v('phone')).length < 7 ? ['phone', 'اكتب رقم تواصل صحيحًا للقائد.']
+        : !A.pledges.checked ? ['pledges', 'اقرأ تعهد الفريق ووافق عليه.'] : null;
+      if (bad) return say(err, bad[1], A[bad[0]]);
+      say(err, '');
+      const p = { team: v('team'), leader: v('leader'), age, phone: v('phone'), area: v('area') || null, pledges: true };
+      const r = await busy($('button[type=submit]', ask), 'جارٍ الإرسال…', () => YBX.rpc('yb_entry_ask', { p }));
+      if (!r.ok || !r.data || !r.data.ref) return say(err, offline(r) ? 'لم يُرسل الطلب: تحقق من الاتصال ثم أرسله مرة أخرى.' : YBX.errorText(r));
+      writeSent([{ ref: r.data.ref, team: p.team, phone: p.phone, at: new Date().toISOString() }, ...readSent().filter(x => x.ref !== r.data.ref)]);
+      showSent(p.team, r.data.ref, p.phone, !!r.data.duplicate);
+      runTrack(r.data.ref, p.phone);
+      paintMine();
+    });
+  }
+
+  /* ---------------- after the admin agrees: the team's link, who has written, the final send ---------------- */
+  const entryCard = e => {
+    const no = e.status === 'declined';
+    return elx('div', { class: 'ent' + (no ? ' is-no' : ''), 'data-entry': e.status },
+      elx('b', { text: teamName(e.team) }),
+      elx('p', { text: no ? 'لم توافق الإدارة على دخول الفريق.' : 'الطلب عند إدارة المسابقة، ولم تُجب بعد. حين توافق يظهر هنا رابط فريقك.' }),
+      no && e.note ? elx('q', { text: e.note }) : null,
+      no ? elx('p', { class: 'f-hint', text: 'يمكنك إرسال طلب جديد بعد معالجة الملاحظة، أو مراسلة الإدارة.' }) : null);
+  };
+  const NOM = [['reciter', 'المرشح الأول للتسميع'], ['reserve', 'المرشح الثاني للتسميع'], ['chess', 'لاعب الشطرنج'], ['coord', 'منسق المبادرات (اختياري)']];
+  const fillPanel = (fill, ref, phone) => {
+    const ms = fill.members || [], n = ms.length, link = new URL('register.html?join=' + encodeURIComponent(fill.code), location.href).href;
+    const err = elx('p', { class: 'ferr', role: 'alert', hidden: true, 'data-fill-err': true });
+    const again = () => runTrack(ref, phone);
+    const list = elx('ol', { class: 'fill-l' }, ...ms.map(m => {
+      const li = elx('li', { 'data-member': m.id }, elx('span', { text: m.name }), m.leader ? elx('small', { text: 'القائد' }) : m.minor ? elx('small', { text: 'يحتاج إلى موافقة ولي أمره' }) : null);
+      if (!m.leader) {
+        const b = elx('button', { type: 'button', class: 'fill-x', 'aria-label': `احذف ${m.name}`, title: 'احذف' }, elx('span', { text: '×' }));
+        b.addEventListener('click', async () => {
+          if (!confirm(`حذف «${m.name}» من الفريق؟ يستطيع كتابة بياناته من جديد من رابط الفريق.`)) return;
+          const r = await YBX.rpc('yb_entry_drop', { ref, phone, member_id: m.id });
+          if (!r.ok) return say(err, YBX.errorText(r));
+          again();
+        });
+        li.append(b);
+      }
+      return li;
+    }));
+    const box = elx('div', { class: 'fill', 'data-fill': true },
+      elx('h3', { text: 'وافقت الإدارة. فريقك في المسابقة' }),
+      elx('p', { text: 'أرسل هذا الرابط إلى أعضاء فريقك، ويكتب كل واحد بياناته بنفسه.' }),
+      elx('div', { class: 'fill-link' }, elx('code', { dir: 'ltr', text: link, 'data-join-link': true })),
+      elx('div', { class: 'btns' },
+        elx('a', { class: 'btn btn-primary btn-sm', target: '_blank', rel: 'noopener', 'data-share': true,
+          href: `https://wa.me/?text=${encodeURIComponent(`انضم إلى فريقنا في مسابقة ينابيع واكتب بياناتك من هنا:\n${link}`)}` }, elx('span', { text: 'أرسله عبر واتساب' })),
+        copyBtn(link, 'انسخ الرابط', 'نُسخ الرابط', { 'data-copy-link': true })),
+      elx('h4', { text: `كتب بياناته: ${n} من ${MIN} إلى ${MAX}` }), list);
+    if (n < MIN) box.append(elx('p', { class: 'f-hint', 'data-fill-need': true, text: `يكتمل الفريق حين يكتب ${MIN - n === 1 ? 'عضو واحد' : MIN - n === 2 ? 'عضوان' : MIN - n + ' أعضاء'} بعد.` }));
+    else {
+      const f = elx('form', { class: 'fill-send', novalidate: true, 'data-fill-send': true }, elx('h4', { text: 'من يمثّل الفريق؟' }),
+        elx('div', { class: 'fgrid' }, ...NOM.map(([k, l]) => {
+          const sel = elx('select', { name: k }, new Option('— اختر —', ''), ...ms.map(m => new Option(m.name, m.id, false, (m.roles || []).includes(k))));
+          return elx('label', { class: 'f' }, elx('span', { class: 'f-l', text: l }), sel);
+        })),
+        elx('p', { class: 'f-hint', text: 'بعد الإرسال تُقفل القائمة، وتراجع الإدارة الموافقات والرسوم ثم تعتمد الفريق.' }),
+        elx('button', { type: 'submit', class: 'btn btn-primary' }, elx('span', { text: 'اكتمل الفريق: أرسله للاعتماد' })));
+      f.addEventListener('submit', async e => {
+        e.preventDefault();
+        const v = k => f.elements[k].value || null;
+        if (!v('reciter') || !v('reserve') || !v('chess')) return say(err, 'اختر المرشحَين للتسميع ولاعب الشطرنج.');
+        if (v('reciter') === v('reserve')) return say(err, 'اختر عضوين مختلفين للتسميع.');
+        const r = await busy($('button', f), 'جارٍ الإرسال…', () => YBX.rpc('yb_entry_send', { ref, phone, reciter: v('reciter'), reserve: v('reserve'), chess: v('chess'), coord: v('coord') }));
+        if (!r.ok) return say(err, offline(r) ? 'لم يُرسل: تحقق من الاتصال ثم أعد المحاولة.' : YBX.errorText(r));
+        again();
+      });
+      box.append(f);
     }
-    const list = readSent().filter(x => x.ref !== r.data.ref);
-    list.unshift({ ref: r.data.ref, team: p.team, phone: p.phone, at: new Date().toISOString() });
-    writeSent(list);
-    $('[data-send-box]', done).hidden = true;
-    showSent(p.team, r.data.ref, p.phone, !!r.data.duplicate);
-    runTrack(r.data.ref, p.phone);   // the checklist right away: a full competition shows the reserve place here
-    paintMine();
-  });
+    box.append(err);
+    return box;
+  };
 
   /* ---------------- «تابع طلبك» ---------------- */
   const tBox = $('[data-track]');
@@ -369,7 +429,7 @@
     tErr.hidden = true;
     tOut.replaceChildren(elx('p', { class: 'f-hint', text: 'جارٍ البحث عن الطلب…' }));
     const r = await YBX.rpc('yb_track_request', { ref: String(ref), phone: String(phone) });
-    if (!r.ok || !r.data || !r.data.team) {
+    if (!r.ok || !r.data || !(r.data.team || r.data.entry)) {
       tOut.replaceChildren();
       tErr.textContent = r.error === 'not_found'
         ? 'لم نجد طلبًا بهذا الرقم وهذا الهاتف. اكتبهما كما ظهرا عند الإرسال.'
@@ -377,8 +437,9 @@
       tErr.hidden = false;
       return;
     }
+    if (r.data.entry) { tOut.replaceChildren(entryCard(r.data.entry)); return; }
     const c = r.data.team;
-    tOut.replaceChildren(YBChecklist.render(c, { claim: true, claimHref: `account.html?claim=${encodeURIComponent(c.ref || ref)}` }));
+    tOut.replaceChildren(...(r.data.fill ? [fillPanel(r.data.fill, String(ref), String(phone))] : []), YBChecklist.render(c, { claim: true, claimHref: `account.html?claim=${encodeURIComponent(c.ref || ref)}` }));
   }
   function paintMine() {
     if (!mine) return;
@@ -391,8 +452,6 @@
     })) : []));
   }
   if (tBox) {
-    $$('[data-priv-local]').forEach(n => { n.hidden = ONLINE; });
-    $$('[data-priv-online]').forEach(n => { n.hidden = !ONLINE; });
     if (!ONLINE) {
       tForm.hidden = true;
       $('[data-track-off]').hidden = false;
@@ -407,6 +466,76 @@
       const qref = new URLSearchParams(location.search).get('ref');
       if (qref) tForm.elements.ref.value = qref.slice(0, 16);
     }
+  }
+
+  /* ---------------- the paper form is folded: open it for a draft, a link to it, or a site without a backend ---------------- */
+  const paper = $('[data-paper]');
+  const unfold = () => { if (location.hash === '#c-form' || $('#c-form ' + (/^#[\w-]+$/.test(location.hash) ? location.hash : '#none'))) { paper.open = true; $('#c-form').scrollIntoView(); } };
+  let drafted = false;
+  try { drafted = !!localStorage.getItem(KEY); } catch (e) { /* storage blocked */ }
+  if (drafted || !ONLINE) paper.open = true;
+  unfold();
+  window.addEventListener('hashchange', unfold);
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('a[href="#c-form"]')) paper.open = true; }, true);
+
+  /* ---------------- ?join=CODE: one member writes their own details ---------------- */
+  const code = (new URLSearchParams(location.search).get('join') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12).toUpperCase();
+  const jBox = $('[data-join]');
+  if (jBox && code) {
+    [...jBox.parentElement.children].forEach(el => { if (el !== jBox && !el.matches('.print-area')) el.hidden = true; });
+    jBox.hidden = false;
+    document.documentElement.classList.add('is-join');
+    const jf = $('[data-join-form]', jBox), J = jf.elements, sub = $('[data-join-s]', jBox), ttl = $('[data-join-t]', jBox), num = $('[data-join-n]', jBox), okBox = $('[data-join-ok]', jBox), err = $('[data-join-err]', jBox);
+    let team = '';
+    const count = n => { num.textContent = `كتب بياناته ${n} من ${MAX}`; };
+    const minor = () => { const a = +digits(J.age.value); return a >= 4 && a < 18; };
+    const paint = () => { $('[data-minor]', jf).hidden = !minor(); $('[data-phone-l]', jf).textContent = minor() ? 'رقم هاتف ولي أمرك' : 'رقم هاتفك'; };
+    J.age.addEventListener('input', paint);
+    jf.addEventListener('input', e => { e.target.removeAttribute('aria-invalid'); err.hidden = true; });
+    const look = async () => {
+      if (!ONLINE) { sub.textContent = 'هذه الصفحة غير متاحة في هذه النسخة من الموقع.'; return; }
+      const r = await YBX.rpc('yb_join_look', { code });
+      if (!r.ok) {
+        sub.textContent = r.error === 'team_not_found' ? 'هذا الرابط غير صحيح. اطلب من قائد فريقك أن يرسله من جديد.' : YBX.errorText(r);
+        if (offline(r)) { const b = elx('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'data-join-retry': true }, elx('span', { text: 'أعد المحاولة' })); b.addEventListener('click', () => { b.remove(); look(); }); sub.after(b); }
+        return;
+      }
+      const d = r.data;
+      team = d.team;
+      ttl.textContent = `أهلًا بك في ${teamName(team)}`;
+      count(d.members);
+      sub.textContent = d.state === 'open' ? 'اكتب بياناتك لتنضم إلى فريقك.' : d.state === 'full' ? 'اكتمل عدد أعضاء هذا الفريق. راجع قائد فريقك.' : 'أُرسلت قائمة هذا الفريق ولم تعد تقبل أعضاء جددًا. راجع قائد فريقك.';
+      jf.hidden = d.state !== 'open';
+    };
+    jf.addEventListener('submit', async e => {
+      e.preventDefault();
+      const v = n => J[n].value.trim(), age = +digits(v('age'));
+      $$('[aria-invalid]', jf).forEach(el => el.removeAttribute('aria-invalid'));
+      const bad = !/\S+\s+\S+/.test(v('name')) ? ['name', 'اكتب اسمك الثلاثي.'] : !(age >= 4 && age <= 100) ? ['age', 'اكتب عمرك.']
+        : minor() && v('guardian').length < 2 ? ['guardian', 'اكتب اسم ولي أمرك.'] : digits(v('phone')).length < 7 ? ['phone', minor() ? 'اكتب رقم هاتف ولي أمرك.' : 'اكتب رقم هاتفك.'] : null;
+      if (bad) return say(err, bad[1], J[bad[0]]);
+      say(err, '');
+      const p = { name: v('name'), age, phone: v('phone'), guardian: minor() ? v('guardian') : null };
+      const r = await busy($('button[type=submit]', jf), 'جارٍ الحفظ…', () => YBX.rpc('yb_join_write', { code, p }));
+      if (!r.ok) return say(err, r.error === 'duplicate_member' ? 'هذا الاسم مكتوب في الفريق من قبل. إن كنت كتبته أنت فقد وصل.' : offline(r) ? 'لم تُحفظ البيانات: تحقق من الاتصال ثم أعد المحاولة.' : YBX.errorText(r));
+      const d = r.data, kid = !!d.minor;
+      count(d.members);
+      const print = elx('button', { type: 'button', class: 'btn btn-primary btn-sm', 'data-join-print': true }, elx('span', { text: 'اطبع ورقة الموافقة' }));
+      print.addEventListener('click', () => { consentCopies([{ n: p.name, team, c: p.phone }]); printOnly('print-consent'); });
+      const other = elx('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'data-join-more': true }, elx('span', { text: 'اكتب بيانات عضو آخر' }));
+      other.addEventListener('click', () => { jf.reset(); paint(); okBox.hidden = true; jf.hidden = false; J.name.focus(); });
+      okBox.replaceChildren(
+        elx('h2', { text: `وصلت بياناتك يا ${p.name.split(/\s+/)[0]}` }),
+        elx('p', { text: kid ? 'بقيت خطوة واحدة: يوقّع ولي أمرك ورقة الموافقة، وتسلّمها لقائد فريقك.' : 'انتهيت. قائد فريقك يكمل الباقي.' }),
+        elx('div', { class: 'btns' }, kid ? print : null, d.members < MAX ? other : null,
+          d.linked ? null : elx('a', { class: 'btn btn-ghost btn-sm', href: 'account.html#signup' }, elx('span', { text: 'أنشئ حسابك' })), installBtn()));
+      jf.hidden = true;
+      sub.textContent = '';
+      okBox.hidden = false;
+      showInstall();
+      okBox.focus();
+    });
+    look();
   }
 
   load();

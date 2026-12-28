@@ -63,7 +63,7 @@ class Fake {
   constructor(o = {}) {
     this.autoConfirm = o.autoConfirm ?? true;
     this.users = []; this.profiles = []; this.teams = []; this.members = []; this.links = []; this.tour = null; this.notes = []; this.officers = []; this.noteSeq = 0;
-    this.events = []; this.att = [];
+    this.events = []; this.att = []; this.entries = [];
     this.live = []; this.marks = []; this.markSeq = 0;   // migration 0007
     this.subs = []; this.objects = new Map(); this.uploads = [];   // migration 0008 (submissions, private photos)
     this.seekers = new Map(); this.invites = []; this.transfers = false;   // migration 0012 (players looking for a team)
@@ -93,6 +93,41 @@ class Fake {
     if (t.leader_id !== actor) this.notify([t.leader_id], 'team_status', { team_id: t.id, team_name: t.name, from, to: t.status, note: t.admin_note });
     if (t.status === 'submitted') this.notify([...this.profiles.filter(p => p.role === 'admin').map(p => p.id), ...this.officers.filter(o => o.competition === 'registration').map(o => o.user_id)], 'team_submitted', { team_id: t.id, team_name: t.name });
     if (t.status === 'approved') this.notify([...this.members.filter(m => m.team_id === t.id && !m.is_leader).map(m => m.user_id), ...this.links.filter(l => this.members.find(m => m.id === l.member_id && m.team_id === t.id)).map(l => l.parent_id)], 'team_approved', { team_id: t.id, team_name: t.name });
+  }
+  /* ---- requests to enter (migration 0037) ---- */
+  c37rpc(name, body, c) {
+    const E = this.entries, no = error => ({ status: 200, body: { ok: false, error } }), J = e => ({ ref: e.ref_code, team: e.team, area: e.area, status: e.status, note: e.note, created_at: e.created_at, decided_at: null });
+    const me = c.uid, forbid = { status: 403, body: { code: '42501', message: 'permission_denied' } };
+    if (name === 'yb_entry_mine') { const e = E.filter(x => x.user_id === me).pop(); return { status: 200, body: e ? J(e) : null }; }
+    if (name === 'yb_entry_ask') {
+      const p = body.p || {};
+      if (c.role !== 'leader') return no('wrong_role');
+      if (String(p.team || '').trim().length < 2) return no('bad_team_name');
+      if (!(p.age >= 4 && p.age <= 100)) return no('bad_age');
+      if (p.pledges !== true) return no('pledges_required');
+      if (this.teams.some(t => t.leader_id === me)) return no('already_leading');
+      if (this.teams.some(t => ARABIC_NORM(t.name) === ARABIC_NORM(p.team)) || E.some(e => e.status === 'asked' && ARABIC_NORM(e.team) === ARABIC_NORM(p.team))) return no('team_name_taken');
+      this.entries = E.filter(x => x.user_id !== me);
+      const e = { id: this.uid(), ref_code: 'ENTR23' + 'ABCDEFGH'[this.entries.length] + '2', team: p.team, area: p.area, leader: p.leader, age: p.age, phone: p.phone, user_id: me, status: 'asked', note: null, created_at: this.now() };
+      this.entries.push(e);
+      this.notify(this.profiles.filter(x => x.role === 'admin').map(x => x.id), 'entry_asked', { team_name: e.team });
+      return { status: 200, body: { ok: true, ref: e.ref_code, entry: J(e) } };
+    }
+    if (c.role !== 'admin') return forbid;
+    if (name === 'yb_entry_list') return { status: 200, body: E.filter(e => e.status === 'asked').map(e => ({ id: e.id, ref: e.ref_code, team: e.team, area: e.area, leader: e.leader, age: e.age, phone: e.phone, email: null, account: !!e.user_id, created_at: e.created_at })) };
+    const e = E.find(x => x.id === body.id && x.status === 'asked');
+    if (!e) return no('not_found');
+    if (!body.accept) { e.status = 'declined'; e.note = body.note; this.notify([e.user_id], 'entry_declined', { team_name: e.team, note: body.note }); return { status: 200, body: { ok: true, status: 'declined' } }; }
+    return { status: 200, body: { ok: true, status: 'accepted', team_id: this.letIn(e).id, waitlist: false } };
+  }
+  // what yb_entry_decide does when the admin agrees
+  letIn(e = this.entries.find(x => x.status === 'asked')) {
+    const t = { id: this.uid(), name: e.team, area: e.area ?? null, leader_id: e.user_id, join_code: this.newCode(), status: 'draft', admin_note: null, ref_code: e.ref_code, waitlist: false, created_at: this.now(), updated_at: this.now() };
+    this.teams.push(t);
+    this.members.push({ id: this.uid(), team_id: t.id, full_name: e.leader, age: e.age, guardian_name: null, guardian_phone: e.phone, is_leader: true, user_id: e.user_id, consent_status: 'pending', consent_at: null, created_at: this.now() });
+    this.entries = this.entries.filter(x => x !== e);
+    this.notify([e.user_id], 'entry_accepted', { team_id: t.id, team_name: t.name });
+    return t;
   }
   setRole(email, role) { const p = this.profileByEmail(email); p.role = role; return p; }
   setAdmin(email) { const p = this.profileByEmail(email); if (!p) throw new Error('user_not_found'); p.role = 'admin'; return p; }
@@ -424,17 +459,7 @@ class Fake {
       const mine = t => t.leader_id === me;
       if (method === 'GET') return finish((admin ? this.teams : this.teams.filter(mine)).map(t => ({ ...t })));
       if (method === 'POST') {
-        const b = Array.isArray(body) ? body[0] : body;
-        if (Object.keys(b || {}).some(k => !['name', 'area'].includes(k))) return deny(); // column grant: insert (name, area) only
-        if (c.role !== 'leader' && !admin) return err(403, '42501', 'new row violates row-level security policy for table "teams"');
-        const name = String(b.name || '').trim();
-        if (name.length < 2 || name.length > 60) return err(400, '23514', 'new row for relation "teams" violates check constraint "teams_name_len"');
-        if (this.teams.some(t => ARABIC_NORM(t.name) === ARABIC_NORM(name))) return err(409, '23505', 'duplicate key value violates unique constraint "teams_name_norm_uq"');
-        if (this.teams.some(t => t.leader_id === me)) return err(409, '23505', 'duplicate key value violates unique constraint "teams_leader_uq"');
-        const t = { id: this.uid(), name, area: b.area ?? null, leader_id: me, join_code: this.newCode(), status: 'draft', admin_note: null, created_at: this.now(), updated_at: this.now() }; // trigger forces these
-        this.teams.push(t);
-        this.members.push({ id: this.uid(), team_id: t.id, full_name: (c.profile && c.profile.full_name.trim()) || 'قائد الفريق', age: null, guardian_name: null, guardian_phone: null, is_leader: true, user_id: me, consent_status: 'pending', consent_at: null, created_at: this.now() });
-        return rep ? { status: 201, body: [{ ...t }] } : { status: 201 };
+        return err(403, '42501', 'permission denied for table teams');   // no direct insert: a team enters by request (migration 0037)
       }
       if (method === 'PATCH') {
         if (Object.keys(body || {}).some(k => !['name', 'area', 'status'].includes(k))) return deny();
@@ -1191,6 +1216,7 @@ class Fake {
     if (!me) return err(401, '42501', `permission denied for function ${name}`);
     const raise = (key, code = 'P0001') => err(code === '42501' ? 403 : 400, code, key);
     if (/^yb_(team_links_set|place_save|place_hide|album_\w+|albums_list|library_save|library_remove)$/.test(name)) return this.c27rpc(name, body || {}, c);
+    if (/^yb_entry_(ask|mine|list|decide)$/.test(name)) return this.c37rpc(name, body || {}, c);
     if (/^yb_feedback_(mine|save|open|close|board)$/.test(name)) return this.c32rpc(name, body || {}, c);
     if (/^yb_(my_seasons|season_admin|season_files|season_close|season_start|season_edit)$/.test(name)) return this.c33rpc(name, body || {}, c);
     if (/^yb_(strong_(mine|apply|withdraw|pledge_sign|mentor|mentor_sign|card_save|rating|admin|interview|decide|group_save|group_remove|assign|attend_set|aim_save|project_mine|project_save|projects_list|project_decide)|lead_(mine|noms_mine|nominate|remove|admin|review|eval_save|attend_set|page_save|apply_set|final)|prog_round_(save|status|delete))$/.test(name)) return this.c34rpc(name, body || {}, c);
@@ -3213,18 +3239,40 @@ let teamId = '';
   check('confirmation link signs you in and removes the tokens from the address bar', !(await L.evaluate(() => location.href)).includes('access_token') && (await L.evaluate(() => location.hash)) === '');
   check('…and says the e-mail was confirmed', /تم تأكيد بريدك/.test(await text(L)));
   check('leader screen: header with name and role badge', (await L.locator('.a-head h2').innerText()) === LEADER.name && (await L.locator('.a-head .a-badge').innerText()) === 'قائد الفريق');
-  check('no team yet → create-team form (name, area)', (await L.locator('form[aria-label="إنشاء الفريق"]').count()) === 1 && (await L.locator('input[name=team]').count()) === 1 && (await L.locator('input[name=area]').count()) === 1);
+  check('no team yet → the request form (team, name, age, phone, area)', (await L.locator('form[aria-label="طلب دخول الفريق"]').count()) === 1 && (await L.locator('input[name=team]').count()) === 1 && (await L.locator('input[name=area]').count()) === 1);
   check('hint: the team name becomes public after approval, no child names', /يظهر اسم الفريق للعموم بعد اعتماده/.test(await text(L)));
   await L.locator('input[name=team]').fill('ي');
-  await L.locator('form[aria-label="إنشاء الفريق"] button[type=submit]').click();
-  check('1-character team name is refused locally', /من حرفين إلى 60/.test(await L.locator('form[aria-label="إنشاء الفريق"] .a-err').innerText()) && world.teams.length === 0);
+  await L.locator('form[aria-label="طلب دخول الفريق"] button[type=submit]').click();
+  check('1-character team name is refused locally', /من حرفين إلى 60/.test(await L.locator('form[aria-label="طلب دخول الفريق"] .a-err').innerText()) && world.teams.length === 0);
   await L.locator('input[name=team]').fill('فريق الينابيع');
   await L.locator('input[name=area]').fill('حي الأمل');
-  await L.locator('form[aria-label="إنشاء الفريق"] button[type=submit]').click();
+  check('the leader\'s name is filled from the account', (await L.locator('input[name=leader]').inputValue()) === LEADER.name);
+  await L.locator('form[aria-label="طلب دخول الفريق"] button[type=submit]').click();
+  check('the age is asked for', /اكتب عمرك/.test(await L.locator('form[aria-label="طلب دخول الفريق"] .a-err').innerText()));
+  await L.locator('input[name=age]').fill('17');
+  await L.locator('input[name=phone]').fill('0530 111 0000');
+  await L.locator('form[aria-label="طلب دخول الفريق"] button[type=submit]').click();
+  check('the pledge must be agreed to', /تعهد/.test(await L.locator('form[aria-label="طلب دخول الفريق"] .a-err').innerText()) && world.entries.length === 0);
+  await L.locator('input[name=pledges]').check();
+  await L.locator('form[aria-label="طلب دخول الفريق"] button[type=submit]').click();
+  await L.waitForSelector('[data-entry-mine=asked]');
+  check('the request waits for the admin: a calm card, no team yet, no form', world.teams.length === 0 && world.entries.length === 1 && /ينتظر موافقة الإدارة/.test(await L.locator('[data-entry-mine]').innerText()) && (await L.locator('form[aria-label="طلب دخول الفريق"]').count()) === 0);
+  await L.locator('button[data-fk=entry-check]').click();
+  await settle(L);
+  check('asking again before the answer changes nothing', (await L.locator('[data-entry-mine=asked]').count()) === 1);
+  Object.assign(world.entries[0], { status: 'declined', note: 'اتصل بنا أولًا' });
+  await L.locator('button[data-fk=entry-check]').click();
+  await L.waitForSelector('[data-entry-mine=declined]');
+  check('a no shows its reason, and the form is back with the team name', /اتصل بنا أولًا/.test(await L.locator('[data-entry-mine]').innerText()) && (await L.locator('input[name=team]').inputValue()) === 'فريق الينابيع');
+  Object.assign(world.entries[0], { status: 'asked', note: null });
+  world.letIn();
+  await L.reload();
   await L.waitForSelector('[data-counter]');
+  world.notes.length = 0;   // the notices of the request itself; the inbox checks below count from here
   const tm = world.teams[0];
+  check('the team\'s link is first on the code card, with WhatsApp', (await L.locator('[data-invite] [data-share]').getAttribute('href')).includes(encodeURIComponent('register.html?join=' + tm.join_code)));
   teamCode = tm.join_code; teamId = tm.id;
-  check('team created server-side with server-forced fields (draft, leader, 6-char code)', tm && tm.status === 'draft' && tm.leader_id === srv.id && /^[A-HJ-KM-NP-Z2-9]{6}$/.test(teamCode));
+  check('after the admin agrees the team is there (draft, leader, 6-char code)', tm && tm.status === 'draft' && tm.leader_id === srv.id && /^[A-HJ-KM-NP-Z2-9]{6}$/.test(teamCode));
   check('roster starts with the leader (counter 1 / 7), status chip مسودة', (await L.locator('[data-counter]').innerText()) === '1 / 7' && (await L.locator('.a-teamcard .a-chip').first().innerText()) === 'مسودة');
   check('submit is disabled until 5 members; hint says how many are missing', await L.locator('button[data-fk=submit]').isDisabled() && /ينقصك 4/.test(await L.locator('.a-teamcard').innerText()));
   check('the join code is shown big, ltr, with its explanation', (await L.locator('[data-code]').innerText()) === teamCode && (await L.locator('[data-code]').getAttribute('dir')) === 'ltr' && /لأعضاء الفريق وأولياء أمورهم/.test(await L.locator('.a-codecard').innerText()));
@@ -3593,8 +3641,8 @@ section('print the registration form from the leader screen');
   const draft = await L.evaluate(() => JSON.parse(localStorage.getItem('yanabee-reg-draft')));
   check('draft: team, leader, area, e-mail and the old note of the SAME team kept', draft.f.team === 'فريق الينابيع' && draft.f.leader === LEADER.name && draft.f.area === 'حي الأمل' && draft.f.email === LEADER.email && draft.f.idea === 'فكرة قديمة');
   check('draft members: leader first, then the others, name/age/contact; at most 7', draft.m.length === 7 && draft.m[0].n === LEADER.name && draft.m.slice(1).every(x => x.n && x.a && x.c) && draft.m.length <= 7);
-  await L.waitForFunction(() => document.querySelector('input[name=team]') && document.querySelector('input[name=team]').value);
-  check('register.html opens with the form already filled from the draft', (await L.locator('input[name=team]').inputValue()) === 'فريق الينابيع' && (await L.locator('input[name=leader]').inputValue()) === LEADER.name && (await L.locator('[data-members] tr').count()) === 7);
+  await L.waitForFunction(() => document.querySelector('[data-reg] input[name=team]')?.value);
+  check('register.html opens with the form already filled from the draft', (await L.locator('[data-reg] input[name=team]').inputValue()) === 'فريق الينابيع' && (await L.locator('[data-reg] input[name=leader]').inputValue()) === LEADER.name && (await L.locator('[data-members] tr').count()) === 7);
   await L.goto(`${ORIGIN}/account.html`);
   await settle(L);
   await L.evaluate(() => localStorage.setItem('yanabee-reg-draft', JSON.stringify({ f: { team: 'فريق آخر', idea: 'لا تُنقل' }, m: [] })));
@@ -3759,16 +3807,19 @@ section('failure paths: network, server errors, expiry, recovery link');
   await p.waitForSelector('[data-account-root] .a-error', { timeout: 8000 });
   check('leader data failure → error panel with retry', (await p.locator('[data-account-root] .a-error button').count()) === 1);
   await p.locator('[data-account-root] .a-error button').click();
-  check('…and retry loads the create-team form', await ok(p.waitForSelector('form[aria-label="إنشاء الفريق"]', { timeout: 8000 })));
+  check('…and retry loads the request form', await ok(p.waitForSelector('form[aria-label="طلب دخول الفريق"]', { timeout: 8000 })));
   /* a failed write keeps the form and says why */
-  fake.failNext(/rest\/v1\/teams/, { status: 500, body: { message: 'Internal Server Error' } });
-  await p.locator('input[name=team]').fill('فريق الاختبار');
-  await p.locator('form[aria-label="إنشاء الفريق"] button[type=submit]').click();
-  await p.waitForSelector('form[aria-label="إنشاء الفريق"] .a-err:not([hidden])');
-  check('failed team creation → message in the form, the typed name is kept', /الخادم غير متاح/.test(await p.locator('form[aria-label="إنشاء الفريق"] .a-err').innerText()) && (await p.locator('input[name=team]').inputValue()) === 'فريق الاختبار');
-  await p.locator('form[aria-label="إنشاء الفريق"] button[type=submit]').click();
+  fake.failNext(/rpc\/yb_entry_ask/, { status: 500, body: { message: 'Internal Server Error' } });
+  await p.locator('input[name=team]').fill('فريق الاختبار'); await p.locator('input[name=leader]').fill('قائد الاختبار'); await p.locator('input[name=age]').fill('20'); await p.locator('input[name=phone]').fill('05301112233'); await p.locator('input[name=pledges]').check();
+  await p.locator('form[aria-label="طلب دخول الفريق"] button[type=submit]').click();
+  await p.waitForSelector('form[aria-label="طلب دخول الفريق"] .a-err:not([hidden])');
+  check('failed request → message in the form, the typed name is kept', /الخادم غير متاح/.test(await p.locator('form[aria-label="طلب دخول الفريق"] .a-err').innerText()) && (await p.locator('input[name=team]').inputValue()) === 'فريق الاختبار');
+  await p.locator('form[aria-label="طلب دخول الفريق"] button[type=submit]').click();
+  await p.waitForSelector('[data-entry-mine=asked]');
+  check('second try sends one request (no duplicate from the failed try)', fake.entries.length === 1);
+  fake.letIn();
+  await p.reload();
   await p.waitForSelector('[data-counter]');
-  check('second try creates the team (no duplicate from the failed try)', fake.teams.length === 1);
   /* silent token refresh */
   fake.expireAccess();
   fake.log.length = 0;
@@ -4336,6 +4387,31 @@ section('unified schedule: dates by the admin and officers, leader RSVP, check-i
   await close(L2);
 }
 
+/* ---- requests to enter (migration 0037): only the admin lets a team in */
+{
+  const fake = new Fake();
+  for (const [e, n, r] of [['boss@t.test', 'المشرف', 'member'], ['l1@t.test', 'قائد أول', 'leader'], ['l2@t.test', 'قائد ثان', 'leader']]) fake.addUser({ email: e, name: n, role: r });
+  fake.setAdmin('boss@t.test');
+  [['l1@t.test', 'فريق النور'], ['l2@t.test', 'فريق البحر']].forEach(([m, team], i) => fake.c37rpc('yb_entry_ask', { p: { team, leader: 'قائد ' + i, age: 20, phone: '0530111000' + i, area: 'حي الأمل', pledges: true } }, { uid: fake.profileByEmail(m).id, role: 'leader' }));
+  const p = await open(fake, { label: 'entries-admin' });
+  await settle(p); await signInOk(p, 'boss@t.test', undefined, { home: true });
+  await p.waitForSelector('[data-wait-row=entries]');
+  check('the admin home says two teams ask to enter', (await p.locator('[data-wait-row=entries] .a-wait-c').innerText()) === '2');
+  await p.locator('[data-fk=wait-entries]').click();
+  await p.waitForSelector('[data-entries]');
+  check('each request shows the leader, the age, the area and a phone to call', /قائد 0، 20 سنة · حي الأمل/.test(await p.locator('.a-entry').first().innerText()) && (await p.locator('.a-entry a').first().getAttribute('href')) === 'tel:05301110000');
+  await p.locator('.a-entry').first().locator('.btn-primary').click();
+  await p.waitForFunction(() => document.querySelectorAll('.a-entry').length === 1);
+  check('«وافق» lets the first team in, under its own leader', fake.teams.length === 1 && fake.teams[0].leader_id === fake.profileByEmail('l1@t.test').id);
+  await p.locator('.a-entry .btn-ghost').click();
+  check('«اعتذر» asks for a reason first and sends nothing yet', await p.locator('.a-entry textarea').isVisible() && fake.entries[0].status === 'asked');
+  await p.locator('.a-entry textarea').fill('اكتمل العدد هذا الأسبوع');
+  await p.locator('.a-entry .btn-ghost').click();
+  await p.waitForFunction(() => !document.querySelector('[data-entries]'));
+  check('the no goes out with the reason, no team, and the card is gone', fake.entries[0].status === 'declined' && fake.entries[0].note === 'اكتمل العدد هذا الأسبوع' && fake.teams.length === 1);
+  await close(p);
+}
+
 /* ---- demo: sample dates and RSVP */
 {
   const p = await open(null, { config: 'none', label: 'demo-dates' });
@@ -4364,7 +4440,7 @@ section('online registration (0005): claim a team from the form, the checklist, 
   const P = await open(fake, { path: 'account.html?claim=K7M2QW10', label: 'claim' });
   await settle(P); await signInOk(P, 'claim@t.test');
   await P.waitForSelector('[data-claim]');
-    check('a leader without a team who came with ?claim= sees the claim card before «أنشئ فريقك», number filled', (await P.evaluate(() => { const c = [...document.querySelectorAll('[data-account-root] .a-card')]; const a = c.findIndex(x => x.hasAttribute('data-claim')), b = c.findIndex(x => /أنشئ فريقك/.test(x.textContent)); return a >= 0 && a < b; })) && (await P.locator('[data-claim] input[name=ref]').inputValue()) === 'YN-K7M2-QW10');
+    check('a leader without a team who came with ?claim= sees the claim card before «اطلب دخول فريقك», number filled', (await P.evaluate(() => { const c = [...document.querySelectorAll('[data-account-root] .a-card')]; const a = c.findIndex(x => x.hasAttribute('data-claim')), b = c.findIndex(x => /اطلب دخول فريقك/.test(x.textContent)); return a >= 0 && a < b; })) && (await P.locator('[data-claim] input[name=ref]').inputValue()) === 'YN-K7M2-QW10');
   await P.locator('[data-claim] input[name=cphone]').fill('0530 000 0000');
   await P.locator('[data-claim] button[type=submit]').click();
   await P.waitForFunction(() => /لم نجد طلبًا/.test(document.querySelector('[data-claim]').innerText));
@@ -8198,7 +8274,7 @@ section('seasons: archive, clear the files, start the next (0033)');
   const L = await open(fake, { label: 'c33-leader' });
   await settle(L); await signInOk(L, 'l33@t.test');
   await L.locator('[data-my-seasons]:not([hidden])').waitFor({ timeout: 8000 });
-  check('the leader, with no team in the new season, sees «مواسمي» under «أنشئ الفريق»', /قائد فريق/.test(await txt(L.locator('[data-my-seasons]'))));
+  check('the leader, with no team in the new season, sees «مواسمي» under the request form', /قائد فريق/.test(await txt(L.locator('[data-my-seasons]'))));
   check('the leader console clean (0033)', L.errs.length === 0, L.errs.join('|'));
   await close(L);
 

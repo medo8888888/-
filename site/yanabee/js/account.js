@@ -1546,12 +1546,14 @@
     // «بانتظار قرارك»
     const wait = h('section', { class: 'a-card a-wait', 'aria-labelledby': 'wait-h', 'data-wait': '' });
     const W8 = [
+      { k: 'entries', label: 'فرق تطلب الدخول', ic: 'user-check', go: go('teams') },
       { k: 'teams', label: 'فرق تنتظر الاعتماد', ic: 'users', go: go('teams', 'count-submitted', () => { A.filter = 'submitted'; }) },
       { k: 'results', label: 'نتائج مباريات تنتظر اعتمادك', ic: 'flag', go: go('results') },
       { k: 'projects', label: 'مشاريع تنتظر المراجعة', ic: 'image', go: go('projects') },
       { k: 'posts', label: 'أخبار تنتظر موافقتك', ic: 'megaphone', go: go('feed') },
       { k: 'reports', label: 'بلاغات عن تعليقات', ic: 'alert', go: go('feed') }];
     if (!A.home) A.home = { n: {} };
+    A.home.n.entries = (A.entries || []).length;
     A.home.n.teams = A.teams.filter(t => t.status === 'submitted').length;
     const paintWait = () => {
       const n = A.home.n, loading = W8.some(w => n[w.k] === undefined), open = W8.filter(w => n[w.k] > 0), total = open.reduce((s, w) => s + n[w.k], 0);
@@ -5056,6 +5058,10 @@
     const team = !d.team_name ? 'الفريق' : /^فريق\s/.test(String(d.team_name)) ? String(d.team_name) : `فريق ${d.team_name}`;
     if (n.kind === 'team_status') return `تغيّرت حالة ${team}: ${STATUS[d.to] || d.to || ''}.`;
     if (n.kind === 'team_submitted') return `أرسل ${team} طلب التسجيل، وهو بانتظار المراجعة.`;
+    if (n.kind === 'entry_asked') return `${team} يطلب دخول المسابقة. افتح «الفرق» لتوافق أو تعتذر.`;
+    if (n.kind === 'entry_accepted') return `وافقت الإدارة على دخول ${team}. أرسل رابط الفريق إلى الأعضاء ليكتب كل واحد بياناته.`;
+    if (n.kind === 'entry_declined') return `لم توافق الإدارة على دخول ${team}${d.note ? ': ' + d.note : '.'}`;
+    if (n.kind === 'member_wrote') return `كتب ${d.first_name || 'عضو جديد'} بياناته في ${team} (${d.members || ''} من 7).`;
     if (n.kind === 'team_approved') return `اعتُمد ${team} في المسابقة.`;
     if (n.kind === 'team_fee') return d.fee === 'waived' ? `أعفت الإدارة ${team} من رسوم الاشتراك.` : `سُجّل سداد رسوم ${team}.`;
     if (n.kind === 'team_seated') return `خلا مكان في المسابقة، فانتقل ${team} من قائمة الاحتياط إلى الفرق المشاركة.`;
@@ -5494,6 +5500,8 @@
     A.teams = t.data || []; A.members = m.data || []; A.profiles = p.data || [];
     const o = await read('yb_officers', { select: 'user_id,competition' });
     A.officers = o.ok && Array.isArray(o.data) ? o.data : [];
+    const e = await YB.rpc('yb_entry_list', {});
+    A.entries = e.ok && Array.isArray(e.data) ? e.data : [];
     return { ok: true };
   }
   const membersOf = id => A.members.filter(m => m.team_id === id).sort((a, b) => (b.is_leader ? 1 : 0) - (a.is_leader ? 1 : 0));
@@ -5599,9 +5607,35 @@
     };
     const search = h('input', { type: 'search', class: 'a-search', placeholder: 'ابحث باسم الفريق أو القائد أو الحي', 'aria-label': 'ابحث باسم الفريق أو القائد أو الحي', value: A.q, autocomplete: 'off', 'data-fk': 'search',
       oninput: e => { A.q = e.target.value; fill(); } });
+    if ((A.entries || []).length) panel.append(entriesCard());
     panel.append(h('div', { class: 'a-toolbar' }, h('span', { class: 'a-search-w' }, icon('search'), search),
       btn('تحديث', 'repeat', 'btn-ghost', () => refreshAdmin('تم تحديث القائمة.'), { 'data-fk': 'refresh' })), list);
     fill();
+  }
+  const teamLabel = n => (/^فريق\s/.test(String(n)) ? `«${n}»` : `فريق «${n}»`);
+  // «فرق تطلب الدخول» (migration 0037): no team exists until the admin agrees here
+  function entriesCard() {
+    const row = e => {
+      const err = h('p', { class: 'a-err', role: 'alert', hidden: true });
+      const note = h('textarea', { rows: 2, maxlength: 500, 'aria-label': `سبب الاعتذار لفريق ${e.team}`, placeholder: 'السبب، ويصل إلى القائد (اختياري)' });
+      const send = async (accept, b) => {
+        b.disabled = true;
+        const r = await YB.rpc('yb_entry_decide', { id: e.id, accept, note: accept ? null : note.value.trim() || null });
+        b.disabled = false;
+        if (!r.ok) { if (!sessionLost(r)) { err.textContent = errMsg(r); err.hidden = false; say(err.textContent); } return; }
+        await refreshAdmin(!accept ? `اعتذرت ل${teamLabel(e.team)}.` : r.data && r.data.waitlist ? `دخل ${teamLabel(e.team)} قائمة الاحتياط، لأن الأماكن الـ12 اكتملت.` : `دخل ${teamLabel(e.team)} المسابقة، وصار رابطه عند القائد.`, 'tab-teams');
+      };
+      const yes = btn('وافق: يدخل الفريق', 'check', 'btn-primary', () => send(true, yes), { 'data-fk': 'entry-yes-' + e.id });
+      const noBox = h('div', { class: 'a-entry-no', hidden: true }, note);
+      const no = btn('اعتذر', 'x', 'btn-ghost', () => { if (noBox.hidden) { noBox.hidden = false; no.querySelector('span').textContent = 'أرسل الاعتذار'; note.focus(); } else send(false, no); }, { 'data-fk': 'entry-no-' + e.id });
+      return h('li', { class: 'a-entry', 'data-entry': e.id }, h('b', { text: e.team }),
+        h('p', { class: 'a-hint' }, `القائد: ${e.leader}، ${e.age} سنة · ${e.area || 'لم يُذكر الحي'} · `, h('a', { href: 'tel:' + String(e.phone).replace(/[^\d+]/g, ''), dir: 'ltr', text: e.phone })),
+        noBox, h('div', { class: 'a-actions' }, yes, no), err);
+    };
+    return h('section', { class: 'a-card a-entries', 'aria-labelledby': 'entries-h', 'data-entries': '' },
+      h('h3', { id: 'entries-h' }, icon('user-check'), h('span', { text: `فرق تطلب الدخول (${A.entries.length})` })),
+      h('p', { class: 'a-lead', text: 'بعد موافقتك يدخل الفريق ويصل رابطه إلى القائد، ثم يكتب كل عضو بياناته بنفسه.' }),
+      h('ul', { class: 'a-entry-l' }, A.entries.map(row)));
   }
   async function refreshAdmin(msg, fk) {
     const r = await loadAdmin();
@@ -7316,7 +7350,12 @@
     const r = await YB.rpc('my_team');
     if (!r.ok) return { ok: false, error: r };
     const row = (Array.isArray(r.data) ? r.data : []).find(x => x.my_role === 'leader');
-    if (!row) { L.team = null; L.members = []; return { ok: true }; }
+    if (!row) {
+      L.team = null; L.members = []; L.entry = null;
+      const q = await YB.rpc('yb_entry_mine', {});   // the request that waits for the admin (migration 0037)
+      if (q.ok && q.data && q.data.status) L.entry = q.data;
+      return { ok: true };
+    }
     const m = await read('team_members', { select: 'id,team_id,full_name,age,guardian_name,guardian_phone,is_leader,user_id,consent_status,consent_at,roles', filter: { team_id: 'eq.' + row.team_id }, order: 'created_at.asc' });
     if (!m.ok) return { ok: false, error: m.error };
     L.team = row;
@@ -7342,30 +7381,45 @@
     if (!L.team) return drawNoTeam(sh.body);
     drawLeader();
   }
+  // after an action: whatever is true now (a team, a waiting request, or the form)
+  async function reloadNoTeam(msg) {
+    const l = await loadLeader();
+    if (!l.ok) { if (!sessionLost(l.error)) say(YB.errorText(l.error)); return; }
+    say(L.team ? 'وافقت الإدارة: فريقك في المسابقة.' : L.entry && L.entry.status === 'declined' ? 'أجابت الإدارة على طلبك.' : msg);
+    if (L.team) drawLeader(true); else drawNoTeam(L.boxes.body);
+  }
   function drawNoTeam(body) {
-    const name = field({ label: W.teamName || 'اسم الفريق', name: 'team', required: true, max: 60, hint: 'يظهر اسم الفريق للعموم بعد اعتماده، فلا تكتب فيه اسم طفل.' });
-    const area = field({ label: W.area || 'الحي / المنطقة', name: 'area', max: 60 });
-    const form = h('form', { class: 'a-form', 'aria-label': 'إنشاء الفريق' }, name, area, h('div', { class: 'a-actions' }, submitBtn('أنشئ الفريق', 'users')));
+    const E = L.entry, me = S.me || {}, asked = !!E && E.status === 'asked';
+    const name = field({ label: W.teamName || 'اسم الفريق', name: 'team', required: true, max: 60, value: E ? E.team : '', hint: 'يظهر اسم الفريق للعموم بعد اعتماده، فلا تكتب فيه اسم طفل.' });
+    const lead = field({ label: 'اسمك الثلاثي', name: 'leader', required: true, max: 80, auto: 'name', value: me.full_name || '' });
+    const age = field({ label: 'عمرك', name: 'age', type: 'number', required: true, mode: 'numeric' });
+    const phone = field({ label: 'رقم هاتفك', name: 'phone', type: 'tel', required: true, max: 30, dir: 'ltr', auto: 'tel', value: me.phone || '' });
+    const area = field({ label: W.area || 'الحي / المنطقة', name: 'area', max: 60, value: E && E.area ? E.area : '' });
+    const pid = uid('f'), pledge = h('input', { type: 'checkbox', id: pid, name: 'pledges', required: true });
+    const form = h('form', { class: 'a-form', 'aria-label': 'طلب دخول الفريق' }, name, lead, age, phone, area,
+      h('p', { class: 'a-pledge' }, pledge, ' ', h('label', { for: pid, text: 'قرأت تعهد الفريق وأوافق عليه.' }), ' ', h('a', { href: 'register.html#entry', text: 'اقرأ التعهد' })),
+      h('div', { class: 'a-actions' }, submitBtn('أرسل الطلب إلى الإدارة', 'send')));
     bind(form, async () => {
-      const n = nameKey(name.input.value), a = nameKey(area.input.value);
+      const n = nameKey(name.input.value), a = nameKey(area.input.value), ld = nameKey(lead.input.value), ph = phone.input.value.trim(), ag = Number(latin(age.input.value));
       if (n.length < 2 || n.length > 60) return showErr(form, 'اسم الفريق من حرفين إلى 60 حرفًا.', name.input);
+      if (ld.length < 2) return showErr(form, 'اكتب اسمك الثلاثي.', lead.input);
+      if (!(ag >= 4 && ag <= 100)) return showErr(form, 'اكتب عمرك.', age.input);
+      if (latin(ph).replace(/\D/g, '').length < 7) return showErr(form, 'اكتب رقم هاتف صحيحًا.', phone.input);
+      if (!pledge.checked) return showErr(form, 'اقرأ تعهد الفريق ووافق عليه.', pledge);
       showErr(form, '');
-      const r = await YB.insert('teams', a ? { name: n, area: a } : { name: n }, { returning: true });
-      if (!wrote(r)) { if (sessionLost(r)) return; return showErr(form, errMsg(r, { duplicate: 'اسم الفريق مستخدم من قبل، أو لديك فريق بالفعل. اختر اسمًا آخر أو حدّث الصفحة.', invalid_data: 'اسم الفريق من حرفين إلى 60 حرفًا.' }), name.input); }
-      const l = await loadLeader();
-      if (!l.ok) return showErr(form, YB.errorText(l.error));
-      say('أُنشئ الفريق. أضف أعضاءه ثم أرسله للاعتماد.');
-      drawLeader(true);
+      const r = await YB.rpc('yb_entry_ask', { p: { team: n, leader: ld, age: ag, phone: ph, area: a || null, pledges: true } });
+      if (!r.ok) { if (sessionLost(r)) return; return showErr(form, errMsg(r), name.input); }
+      await reloadNoTeam('وصل طلبك إلى الإدارة.');
     });
     // a team sent from the register page's form (migration 0005): request number + the leader's phone link it here
     const qref = (new URLSearchParams(location.search).get('claim') || '').slice(0, 16);
     const ref = field({ label: 'رقم الطلب', name: 'ref', required: true, max: 16, dir: 'ltr', placeholder: 'YN-XXXX-XXXX', value: qref ? fmtRef(qref.replace(/[^A-Za-z0-9]/g, '').toUpperCase().replace(/^YN(?=.{8}$)/, '')) : '' });
-    const ph = field({ label: 'هاتف قائد الفريق كما كُتب في الاستمارة', name: 'cphone', type: 'tel', required: true, max: 30, dir: 'ltr', auto: 'tel' });
+    const ph = field({ label: 'هاتف قائد الفريق كما كُتب في الطلب', name: 'cphone', type: 'tel', required: true, max: 30, dir: 'ltr', auto: 'tel' });
     const cform = h('form', { class: 'a-form', 'aria-label': 'ربط فريق سُجّل من الاستمارة' }, ref, ph, h('div', { class: 'a-actions' }, submitBtn('اربط الفريق بحسابي', 'link')));
     bind(cform, async () => {
       const rv = ref.input.value.trim(), pv = ph.input.value.trim();
       if (!rv) return showErr(cform, 'اكتب رقم الطلب كما ظهر بعد الإرسال.', ref.input);
-      if (pv.replace(/\D/g, '').length < 7) return showErr(cform, 'اكتب رقم هاتف القائد كما كتبته في الاستمارة.', ph.input);
+      if (pv.replace(/\D/g, '').length < 7) return showErr(cform, 'اكتب رقم هاتف القائد كما كتبته في الطلب.', ph.input);
       showErr(cform, '');
       const r = await YB.rpc('yb_claim_team', { ref: rv, phone: pv });
       if (!r.ok) { if (sessionLost(r)) return; return showErr(cform, errMsg(r, { not_found: 'لم نجد طلبًا بهذا الرقم وهذا الهاتف. اكتبهما كما ظهرا عند الإرسال.' }), ref.input); }
@@ -7374,11 +7428,16 @@
       say(`رُبط ${(r.data && r.data.team_name) || 'الفريق'} بحسابك.`);
       if (L.team) drawLeader(true);
     });
-    const claimCard = h('section', { class: 'a-card', 'data-claim': '' }, h('h3', {}, icon('link'), h('span', { text: 'سجّلت فريقك من استمارة الموقع؟' })),
-      h('p', { class: 'a-lead', text: 'اكتب رقم الطلب ورقم هاتف القائد، فيصبح الفريق تحت حسابك: تدير الأعضاء وتصلك التنبيهات.' }), cform);
-    const createCard = h('section', { class: 'a-card' }, h('h3', {}, icon('users'), h('span', { text: 'أنشئ فريقك' })),
-      h('p', { class: 'a-lead', text: 'ليس لديك فريق بعد. اكتب اسم الفريق والحي، وبعدها تضيف الأعضاء وتحصل على رمز الانضمام.' }), form);
-    put(body, ...(qref ? [claimCard, createCard] : [createCard, claimCard]), mySeasonsCard(), programmesCard(), strongMentorCard());
+    const claimCard = h('section', { class: 'a-card', 'data-claim': '' }, h('h3', {}, icon('link'), h('span', { text: 'طلبت الدخول من صفحة التسجيل؟' })),
+      h('p', { class: 'a-lead', text: 'بعد موافقة الإدارة اكتب رقم الطلب ورقم هاتف القائد، فيصبح الفريق تحت حسابك: تدير الأعضاء وتصلك التنبيهات.' }), cform);
+    const createCard = h('section', { class: 'a-card' }, h('h3', {}, icon('users'), h('span', { text: 'اطلب دخول فريقك' })),
+      h('p', { class: 'a-lead', text: 'حين توافق الإدارة يظهر رابط فريقك هنا، ويكتب كل عضو بياناته بنفسه.' }), form);
+    const waitCard = !E ? null : h('section', { class: 'a-card a-entry-mine', 'data-entry-mine': E.status },
+      h('h3', {}, icon(asked ? 'clock' : 'alert'), h('span', { text: asked ? `${teamLabel(E.team)} ينتظر موافقة الإدارة` : `لم توافق الإدارة على دخول «${E.team}»` })),
+      h('p', { class: 'a-lead', text: asked ? 'لا يلزمك شيء الآن. يصلك إشعار حين تُجيب الإدارة، ثم يظهر رابط فريقك هنا.' : E.note || 'يمكنك مراسلة الإدارة، أو إرسال طلب جديد.' }),
+      h('p', { class: 'a-hint' }, 'رقم الطلب ', h('b', { dir: 'ltr', text: fmtRef(E.ref) })),
+      asked ? h('div', { class: 'a-actions' }, btn('هل وصل الجواب؟', 'repeat', 'btn-ghost', () => reloadNoTeam('لا جديد بعد.'), { 'data-fk': 'entry-check' })) : null);
+    put(body, ...(asked ? [waitCard] : qref ? [claimCard, waitCard, createCard] : [waitCard, createCard, claimCard]), mySeasonsCard(), programmesCard(), strongMentorCard());
   }
 
   function drawLeader(focus) {
@@ -7698,12 +7757,23 @@
       say(ok ? 'نُسخ رمز الفريق.' : 'تعذّر نسخ الرمز؛ انسخه يدويًا.');
       setTimeout(() => { copy.querySelector('span').textContent = 'انسخ الرمز'; }, 2200);
     }, { 'data-fk': 'copy-code' });
+    const link = new URL('register.html?join=' + encodeURIComponent(code), location.href).href, open = t.status === 'draft' || t.status === 'returned';
+    const copyL = btn('انسخ الرابط', 'link', 'btn-ghost', async () => {
+      const ok = await copyText(link);
+      copyL.querySelector('span').textContent = ok ? 'نُسخ الرابط' : 'تعذّر النسخ';
+      say(ok ? 'نُسخ رابط الفريق.' : 'تعذّر نسخ الرابط.');
+      setTimeout(() => { copyL.querySelector('span').textContent = 'انسخ الرابط'; }, 2200);
+    }, { 'data-fk': 'copy-link' });
+    const share = h('a', { class: 'btn btn-primary btn-sm', target: '_blank', rel: 'noopener', 'data-share': '',
+      href: `https://wa.me/?text=${encodeURIComponent(`انضم إلى فريقنا في مسابقة ينابيع واكتب بياناتك من هنا:\n${link}`)}` }, icon('send'), h('span', { text: 'أرسل الرابط عبر واتساب' }));
     const regen = armed(btn('رمز جديد', 'repeat', 'btn-ghost', () => {}, { 'data-fk': 'regen' }), 'اضغط مرة أخرى: سيتوقف الرمز القديم', async () => {
       const r = await YB.rpc('regenerate_join_code', { team_id: t.team_id });
       if (!r.ok) { if (!sessionLost(r)) say(errMsg(r)); return; }
       await reloadLeader('أُنشئ رمز جديد، وتوقف الرمز القديم.');
     });
     put(L.boxes.code, 
+      open ? h('div', { class: 'a-invite', 'data-invite': '' }, h('h3', {}, icon('users'), h('span', { text: 'كل عضو يكتب بياناته' })),
+        h('p', { class: 'a-lead', text: 'أرسل الرابط إلى أعضاء فريقك. يكتب كل واحد اسمه وعمره ورقمه، فيظهر في القائمة وحده.' }), h('div', { class: 'a-actions' }, share, copyL)) : null,
       h('h3', { id: 'l-code-h' }, icon('lock'), h('span', { text: 'رمز الانضمام' })),
       h('p', { class: 'a-code', dir: 'ltr', 'aria-label': 'رمز الفريق: ' + code.split('').join(' '), 'data-code': '', text: code }),
       h('p', { class: 'a-lead', text: 'لأعضاء الفريق وأولياء أمورهم فقط، ولا يُنشر علنًا. يدخله العضو مع اسمه كما في القائمة، وولي الأمر مع اسم ابنه.' }),

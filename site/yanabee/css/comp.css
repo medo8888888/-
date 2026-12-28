@@ -342,3 +342,50 @@
 .faq-none{max-width:640px;margin:12px auto 0;text-align:center;color:var(--muted)}
 .faq-list details.fold[hidden],.dp-sec[hidden],.faq-none[hidden]{display:none}
 @media print{.faq-find{display:none}}
+
+/* ---------- the three steps: request, answer, each member writes (migration 0037) ---------- */
+.ask{display:grid;gap:14px;max-width:760px;padding:22px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-sm)}
+.privacy[hidden],.ask[hidden],.join[hidden],.join-ok[hidden],[data-minor][hidden]{display:none!important}
+.ask .btn{justify-self:start;min-height:46px}
+.ask .f{align-content:start}
+.ask-pl summary{cursor:pointer;color:var(--brand);font-weight:600;min-height:32px}
+.ask-pl ul{margin:6px 0 0;padding-inline-start:1.3em;line-height:1.9;color:var(--ink-2)}
+#entry .sent{max-width:760px}
+.sent h3,.fill h3{margin:0;color:var(--head);font-size:1.2rem}
+.hsteps b{color:var(--head)}
+.join{min-height:62vh}
+.join-c{max-width:520px;margin-inline:auto;display:grid;gap:12px}
+.join-c .join-h{margin:0;font-size:clamp(1.5rem,5vw,2rem);color:var(--head);line-height:1.4}
+.join-ok:focus{outline:none}
+.join-c .ask .btn{justify-self:stretch;justify-content:center}
+.join-c .ask input{font-size:1.05rem;min-height:50px}
+.join-ok{padding:22px;border-radius:var(--r);background:var(--surface);border:1px solid color-mix(in oklab,#16a36b 40%,var(--line))}
+.join-ok h2{margin:0 0 6px;font-size:1.3rem;color:var(--head)}
+.join-ok p{margin:0 0 14px;line-height:1.9;color:var(--ink-2)}
+html.is-join .chat-fab,html.is-join .totop{display:none!important}
+.ent{display:grid;gap:6px}
+.ent b{color:var(--head);font-size:1.1rem}
+.ent p{margin:0;line-height:1.9;color:var(--ink-2)}
+.ent q{padding:10px 12px;border-radius:12px;background:var(--surface-2);line-height:1.8}
+.fill{display:grid;gap:12px;padding-bottom:18px;margin-bottom:18px;border-bottom:1px solid var(--line)}
+.fill p{margin:0;line-height:1.9;color:var(--ink-2)}
+.fill h4{margin:6px 0 0;color:var(--head);font-size:1.02rem}
+.fill-link code{display:block;padding:12px;border-radius:12px;background:var(--surface-2);border:1px dashed var(--line-2);overflow-wrap:anywhere;font-size:.9rem;text-align:left;color:var(--ink)}
+.fill-l{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.fill-l li{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 14px;border-radius:12px;background:var(--surface-2)}
+.fill-l small{color:var(--muted)}
+.fill-x{margin-inline-start:auto;width:40px;height:40px;border:0;border-radius:10px;background:transparent;color:var(--muted);font-size:1.3rem;cursor:pointer}
+.fill-x:hover,.fill-x:focus-visible{color:var(--t3);background:var(--surface)}
+.fill-send{display:grid;gap:12px}
+.fill-send .btn{justify-self:start}
+.paper{border-radius:var(--r);background:var(--surface);border:1px solid var(--line)}
+.paper summary{display:flex;align-items:center;gap:14px;padding:16px 20px;cursor:pointer;list-style:none}
+.paper summary::-webkit-details-marker{display:none}
+.paper .doc-ic{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:color-mix(in oklab,var(--brand) 12%,var(--surface));color:var(--brand);flex:none}
+.paper summary b{display:block;color:var(--head);font-family:var(--font-h)}
+.paper summary small{display:block;color:var(--muted);font-size:.88rem;margin-top:2px}
+.paper .doc-chev{margin-inline-start:auto;color:var(--muted);transition:transform .2s}
+.paper[open] .doc-chev{transform:rotate(180deg)}
+.paper-b{padding:16px 20px 20px;border-top:1px solid var(--line)}
+@media(max-width:640px){.ask,.join-ok{padding:18px 16px}.paper-b{padding:6px 12px 16px}}
+@media print{.entry,#join{display:none!important}.paper{border:0}.paper>summary{display:none}.paper-b{padding:0;border:0}}

@@ -10,6 +10,10 @@ export function pushMessage(kind, data) {
   const T = {
     team_status: () => `تغيّرت حالة ${team}: ${STATUS[d.to] || ''}`,
     team_submitted: () => `${team} أرسل طلب التسجيل، وهو بانتظار المراجعة.`,
+    entry_asked: () => `${team} يطلب دخول المسابقة. القرار لك.`,
+    entry_accepted: () => `وافقت الإدارة على دخول ${team}. أرسل الرابط إلى الأعضاء.`,
+    entry_declined: () => `لم توافق الإدارة على دخول ${team}.`,
+    member_wrote: () => `كتب عضو جديد بياناته في ${team}.`,
     team_approved: () => `اعتُمد ${team} في المسابقة.`,
     team_fee: () => (d.fee === 'waived' ? `أعفت الإدارة ${team} من الرسوم.` : `سُجّل سداد رسوم ${team}.`),
     team_seated: () => `خلا مكان، فانتقل ${team} من الاحتياط إلى الفرق المشاركة.`,

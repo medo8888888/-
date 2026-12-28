@@ -6,7 +6,7 @@
      «إضافة إلى الشاشة الرئيسية».
    - Installed (opened from the home screen): html.is-app, no install prompts at all.
    - A notice when the connection drops or comes back, and «حدّث» when a new upload replaced the app.
-   window.YBPWA = { state() -> 'installed' | 'prompt' | 'ios' | 'none', install(), on(fn) }, plus the 'yb-pwa' event. */
+   window.YBPWA = { state() -> 'installed' | 'prompt' | 'ios' | 'none', install(), refresh(), on(fn) }, plus the 'yb-pwa' event. */
 (() => {
   'use strict';
   const D = document, root = D.documentElement;
@@ -234,6 +234,6 @@
     if (isIOS && !installed) maybeBanner();
   }
 
-  window.YBPWA = { state, install, on: fn => { listeners.add(fn); return () => listeners.delete(fn); }, openHowTo };
+  window.YBPWA = { state, install, refresh: paintButtons, on: fn => { listeners.add(fn); return () => listeners.delete(fn); }, openHowTo };
   if (D.readyState === 'loading') D.addEventListener('DOMContentLoaded', start); else start();
 })();

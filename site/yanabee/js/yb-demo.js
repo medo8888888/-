@@ -345,7 +345,10 @@
       if (method === 'POST') {
         var b = Array.isArray(body) ? body[0] : body;
         if (Object.keys(b || {}).some(function (k) { return ['name', 'area'].indexOf(k) < 0; })) return deny();
-        if (c.role !== 'leader') return err(403, '42501', 'new row violates row-level security policy for table "teams"');
+        return err(403, '42501', 'permission denied for table teams');   // a team enters by request only (migration 0037)
+      }
+      if (method === 'ENTRY') {   // yb_entry_ask: the demo has no admin, so the request is accepted at once
+        var b = body;
         var name = String(b.name || '').trim();
         if (name.length < 2 || name.length > 60) return err(400, '23514', 'new row for relation "teams" violates check constraint "teams_name_len"');
         if (db.teams.some(function (t) { return norm(t.name) === norm(name); })) return err(409, '23505', 'duplicate key value violates unique constraint "teams_name_norm_uq"');
@@ -355,7 +358,7 @@
         db.members.push({ id: 'm-' + uuid(), team_id: t.id, full_name: (c.profile && c.profile.full_name.trim()) || 'قائد الفريق', age: null, guardian_name: null, guardian_phone: null,
           is_leader: true, user_id: me, consent_status: 'pending', consent_at: null, created_at: now() });
         persist();
-        return rep ? { status: 201, body: [copy(t)] } : { status: 201 };
+        return { status: 201 };
       }
       if (method === 'PATCH') {
         if (Object.keys(body || {}).some(function (k) { return ['name', 'area', 'status'].indexOf(k) < 0; })) return deny();
@@ -435,7 +438,7 @@
     if (/^yb_(review_|set_officer)/.test(name)) return err(403, '42501', 'permission_denied');   // reviewers and officers are not part of the demo
     var SIG = { my_team: [], join_team: ['code', 'member_name'], link_child: ['code', 'child_name'], mark_consent: ['member_id', 'received'], unlink_member: ['member_id'], regenerate_join_code: ['team_id'],
       yb_mark_read: [], yb_my_team_roster_status: [], yb_my_competitions: [], yb_rsvp: ['event_id', 'team_id', 'answer'],
-      yb_team_checklist: ['team_id'], yb_claim_team: ['ref', 'phone'], yb_set_roles: ['team_id', 'reciter', 'reserve', 'chess', 'coord'],
+      yb_entry_ask: ['p'], yb_entry_mine: [], yb_team_checklist: ['team_id'], yb_claim_team: ['ref', 'phone'], yb_set_roles: ['team_id', 'reciter', 'reserve', 'chess', 'coord'],
       yb_chat_unread: [], yb_chat_list: [], yb_chat_seen: ['last_id'], yb_chat_post: ['body'], yb_chat_report: ['message_id', 'reason'],
       yb_my_judging: [], yb_my_scores: [], yb_public_results: [],
       yb_my_prefs: [], yb_save_prefs: ['p'], yb_set_team_style: ['team_id', 'color', 'badge'], yb_feed: ['before', 'lim'], yb_post_save: ['id', 'body', 'photos'],
@@ -449,6 +452,13 @@
     function memberById(id) { return db.members.filter(function (x) { return x.id === id; })[0]; }
     function teamById(id) { return db.teams.filter(function (x) { return x.id === id; })[0]; }
 
+    if (name === 'yb_entry_mine') return { status: 200, body: null };
+    if (name === 'yb_entry_ask') {
+      if (c.role !== 'leader') return { status: 200, body: { ok: false, error: 'wrong_role' } };
+      var made = rest('ENTRY', 'teams', {}, { name: body.p && body.p.team, area: (body.p && body.p.area) || null }, {}, c);
+      if (made.status !== 201) return { status: 200, body: { ok: false, error: made.status === 409 ? 'team_name_taken' : 'bad_team_name' } };
+      return { status: 200, body: { ok: true, ref: 'DEMQ2345', entry: { ref: 'DEMQ2345', team: body.p.team, status: 'asked' } } };
+    }
     if (name === 'my_team') {
       var out = [];
       db.teams.filter(function (t) { return t.leader_id === me; }).forEach(function (t) {

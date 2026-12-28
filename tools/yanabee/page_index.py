@@ -92,6 +92,7 @@ def comp_band():
         <div class="btns">
           {btn('register.html', 'سجّل فريقك', 'file-text')}
           {btn('competition.html', 'اللوائح والمحاور والجوائز', 'trophy', 'btn-ghost')}
+          <button type="button" class="btn btn-ghost" data-pwa-install hidden>{ic('download')}<span>ثبّت التطبيق</span></button>
         </div>
       </div>
       <div class="cb-side">

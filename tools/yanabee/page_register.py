@@ -3,8 +3,12 @@
 Every label and note on the form is a content line (via t()); the inputs, buttons and hints are UI chrome.
 js/register.js runs the form: 5–7 member rows, nominee lists filled from the member names, checks, a local
 draft (this browser only), a printable copy of the filled form and one parent consent per minor.
-When the backend is configured, «أرسل التسجيل» sends the form once (yb_register_team, migration 0005)
-and «تابع طلبك» shows the team checklist from a request number + the leader's phone. Nothing else leaves the page.
+That long form is for paper: it sends nothing. Online (migration 0037) a team enters in three steps:
+  1. entry(): the leader sends a short request (yb_entry_ask); no team exists until the admin agrees;
+  2. track(): «تابع طلبك» shows the answer from the request number + the leader's phone, then the team's link, who
+     has written, and the final send (yb_track_request, yb_entry_drop, yb_entry_send);
+  3. join(): register.html?join=CODE shows only one small form, where each member writes their own details
+     (yb_join_look, yb_join_write).
 """
 from core import COMP as C, PAGE_LABEL, btn, ic, page, page_hero, plain, strip_colon, t
 from features import assets
@@ -69,8 +73,9 @@ def form():
     return team_builder() + f'''
 <section class="sec dp-sec reg" id="c-form">
   <div class="wrap">
+    <details class="doc paper" data-paper><summary><span class="doc-ic">{ic('printer')}</span><span><b>الاستمارة الورقية الكاملة</b><small>لمن يفضّل الورق: املأها هنا، واطبعها، وسلّمها لمسؤول التسجيل</small></span><span class="doc-chev">{ic("chevron-down")}</span></summary><div class="paper-b">
     {head(f, 'file-text', sub='المسابقة الأولى (سورة الصف) · 1 نوفمبر 2026 – 25 يناير 2027')}
-    <p class="privacy rv">{ic('lock')}<span data-priv-local>تبقى البيانات على هذا الجهاز فقط: يحفظ المتصفح مسودتك لتكملها لاحقًا، ولا يُرسل الموقع شيئًا. سلّم الاستمارة المطبوعة لمسؤول التسجيل.</span><span data-priv-online hidden>يحفظ المتصفح مسودتك على هذا الجهاز لتكملها لاحقًا. لا يصل شيء إلى إدارة المسابقة إلا حين تضغط «أرسل التسجيل»، وأسماء الأعضاء وأرقامهم لا تظهر للعموم أبدًا.</span></p>
+    <p class="privacy rv">{ic('lock')}<span>تبقى البيانات على هذا الجهاز فقط: يحفظ المتصفح مسودتك لتكملها لاحقًا، ولا يُرسل الموقع شيئًا. سلّم الاستمارة المطبوعة لمسؤول التسجيل.</span></p>
     <form class="regform" data-reg novalidate autocomplete="on">
       {p1}{p2}{p3}{p4}{p5}{p6}{p7}
       <div class="ferr" data-errors role="alert" hidden></div>
@@ -83,12 +88,6 @@ def form():
     <div class="done rv" data-done hidden tabindex="-1">
       <h3>{ic('check')}الاستمارة مكتملة</h3>
       <p data-done-sum></p>
-      <div class="send" data-send-box hidden>
-        <button type="button" class="btn btn-primary" data-send>{ic('send')}<span>أرسل التسجيل إلى إدارة المسابقة</span></button>
-        <small class="f-hint">تحصل فورًا على رقم طلب تتابع به حالة فريقك. يمكنك الإرسال مرة واحدة؛ تكرار الإرسال يعيد الرقم نفسه.</small>
-        <p class="ferr" data-send-err role="alert" hidden></p>
-      </div>
-      <div class="sent" data-sent hidden tabindex="-1"></div>
       <div class="btns">
         <button type="button" class="btn btn-primary" data-print-form>{ic('printer')}<span>اطبع الاستمارة</span></button>
         <button type="button" class="btn btn-ghost" data-print-consent>{ic('user-check')}<span>اطبع موافقات أولياء الأمور</span></button>
@@ -96,6 +95,68 @@ def form():
         <a class="btn btn-ghost" data-wa hidden href="https://wa.me/" target="_blank" rel="noopener">{ic('send')}<span>أرسل عبر واتساب</span></a>
       </div>
       <p class="f-hint" data-wa-note>رقم واتساب التسجيل تعلنه الجمعية أو المدرسة المنظِّمة؛ أرسل النص المنسوخ إليه أو سلّم الاستمارة المطبوعة.</p>
+    </div>
+    </div></details>
+  </div>
+</section>'''
+
+
+def ask_field(label, name, kind='text', req=False, attrs='', hint='', cls=''):
+    star = '<i class="req" aria-hidden="true">*</i>' if req else ''
+    h = f'<small class="f-hint">{hint}</small>' if hint else ''
+    return (f'<label class="f{cls}"><span class="f-l">{label}{star}</span>'
+            f'<input type="{kind}" name="{name}"{" required" if req else ""} {attrs}>{h}</label>')
+
+
+def entry():
+    """The short request (yb_entry_ask, migration 0037): the team enters only when the admin agrees."""
+    f = C['c-form']
+    ti, pl = [it.text for it in f['f-team'].items], f['f-pledge']
+    pledges = ''.join(f'<li>{t(it.text)}</li>' for it in pl.items)
+    return f'''
+<section class="sec dp-sec entry" id="entry">
+  <div class="wrap">
+    <header class="sec-head rv"><div><span class="kicker">{ic('send')}الخطوة الأولى</span><h2>اطلب دخول فريقك</h2>
+      <p class="sec-sub">بيانات القائد فقط، ولا تحتاج إلى حساب. حين توافق الإدارة يصل لفريقك رابط، ويكتب كل عضو بياناته بنفسه.</p></div></header>
+    <form class="ask rv" data-ask novalidate autocomplete="on">
+      <div class="fgrid">
+        {ask_field(t(ti[0]), 'team', req=True, attrs='maxlength="60" autocomplete="off"')}
+        {ask_field(t(ti[1]), 'leader', req=True, attrs='maxlength="80" autocomplete="name"')}
+        {ask_field('عمر القائد', 'age', 'number', req=True, attrs='min="4" max="100" inputmode="numeric"')}
+        {ask_field(t(ti[2]), 'phone', 'tel', req=True, attrs='maxlength="30" autocomplete="tel" dir="ltr"', hint='نتواصل معك عليه، وتتابع به طلبك')}
+        {ask_field(t(ti[4]), 'area', attrs='maxlength="60"')}
+      </div>
+      <label class="chk"><input type="checkbox" name="pledges" required><span>قرأت تعهد الفريق وأوافق عليه.</span></label>
+      <details class="ask-pl"><summary>اقرأ التعهد</summary><ul>{pledges}</ul></details>
+      <p class="ferr" data-ask-err role="alert" hidden></p>
+      <div class="btns"><button type="submit" class="btn btn-primary">{ic('send')}<span>أرسل الطلب</span></button></div>
+      <p class="f-hint">يصل الطلب إلى إدارة المسابقة وحدها. <a href="privacy.html">كيف نحفظ البيانات؟</a></p>
+    </form>
+    <div class="sent" data-sent hidden tabindex="-1"></div>
+    <p class="privacy" data-ask-off hidden>{ic('printer')}<span>الطلب الإلكتروني غير متاح في هذه النسخة من الموقع. املأ الاستمارة الورقية أدناه وسلّمها لمسؤول التسجيل.</span></p>
+  </div>
+</section>'''
+
+
+def join():
+    """register.html?join=CODE: one member, one small form. js/register.js shows it and hides the rest of the page."""
+    return f'''
+<section class="sec dp-sec join" id="join" data-join hidden>
+  <div class="wrap">
+    <div class="join-c">
+      <span class="kicker">{ic('users')}<span data-join-n></span></span>
+      <h2 class="join-h" data-join-t>اكتب بياناتك</h2>
+      <p class="sec-sub" data-join-s>جارٍ فتح صفحة الفريق…</p>
+      <form class="ask" data-join-form novalidate autocomplete="on" hidden>
+        {ask_field('اسمك الثلاثي', 'name', req=True, attrs='maxlength="80" autocomplete="name"')}
+        {ask_field('عمرك', 'age', 'number', req=True, attrs='min="4" max="100" inputmode="numeric"')}
+        <div data-minor hidden>{ask_field('اسم ولي أمرك', 'guardian', attrs='maxlength="80" autocomplete="off"')}</div>
+        <label class="f"><span class="f-l"><span data-phone-l>رقم هاتفك</span><i class="req" aria-hidden="true">*</i></span><input type="tel" name="phone" required maxlength="30" autocomplete="tel" dir="ltr"></label>
+        <p class="ferr" data-join-err role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary">{ic('check')}<span>انضم إلى الفريق</span></button>
+        <p class="f-hint">يرى هذه البيانات قائد فريقك وإدارة المسابقة فقط، ولا تظهر للعموم أبدًا. <a href="privacy.html">الخصوصية</a></p>
+      </form>
+      <div class="join-ok" data-join-ok hidden tabindex="-1"></div>
     </div>
   </div>
 </section>'''
@@ -132,7 +193,7 @@ def track():
 <section class="sec dp-sec" id="track">
   <div class="wrap">
     <header class="sec-head rv"><div><span class="kicker">{ic('search')}بعد الإرسال</span><h2>تابع طلبك</h2>
-      <p class="sec-sub">اكتب رقم الطلب الذي ظهر لك بعد الإرسال ورقم هاتف القائد كما كتبته في الاستمارة.</p></div></header>
+      <p class="sec-sub">اكتب رقم الطلب الذي ظهر لك بعد الإرسال ورقم هاتف القائد كما كتبته في الطلب.</p></div></header>
     <div class="track rv" data-track>
       <div class="track-mine" data-track-mine hidden></div>
       <form class="track-f" data-track-form novalidate>
@@ -149,18 +210,20 @@ def track():
 
 
 def hero():
-    how = C['c-ad']['c-ad-how']
-    steps = ''.join(f'<li><span class="hs-n">{i + 1}</span><span>{t(it.text)}</span></li>' for i, it in enumerate(how.items[:2]))
-    visual = f'<div class="ch-visual rv">{STATUS}<ol class="hsteps">{steps}<li><span class="hs-n">3</span><span>أرسل الطلب واحفظ رقمه، ثم سلّم موافقات أولياء الأمور والرسوم لمسؤول التسجيل.</span></li></ol></div>'
-    chips = [('#c-form', 'الاستمارة'), ('#track', 'تابع طلبك'), ('#c-consent', 'موافقة ولي الأمر'), ('faq.html', 'أسئلة شائعة'), ('competition.html#c-league', 'لائحة الدوري'),
+    steps = ''.join(f'<li><span class="hs-n">{i + 1}</span><span>{x}</span></li>' for i, x in enumerate((
+        '<b>القائد يطلب.</b> اسم الفريق وبيانات القائد، في دقيقة.',
+        '<b>الإدارة توافق.</b> عندها يدخل الفريق المسابقة ويُحجز مكانه.',
+        '<b>كل عضو يكتب بياناته.</b> من رابط الفريق، على هاتفه.')))
+    visual = f'<div class="ch-visual rv">{STATUS}<ol class="hsteps">{steps}</ol></div>'
+    chips = [('#entry', 'اطلب الدخول'), ('#track', 'تابع طلبك'), ('#c-form', 'الاستمارة الورقية'), ('#c-consent', 'موافقة ولي الأمر'), ('faq.html', 'أسئلة شائعة'), ('competition.html#c-league', 'لائحة الدوري'),
              ('competition.html#c-axes', 'المحاور والتقييم')]
     return page_hero(PAGE, 'المسابقة الأولى · سورة الصف', 'سجّل فريقك',
-                     'فريق من 5 إلى 7 أعضاء شاملًا القائد، ورسوم 10 $ للفريق الواحد. املأ الاستمارة هنا، ثم اطبعها مع موافقات أولياء الأمور.',
+                     'فريق من 5 إلى 7 أعضاء شاملًا القائد، ورسوم 10 $ للفريق الواحد. اطلب الدخول الآن، والباقي خطوة خطوة.',
                      chips, visual, 'comp-hero')
 
 
 def build():
-    body = (hero() + form() + track() + consent()
+    body = (join() + hero() + entry() + track() + form() + consent()
             + f'<section class="sec"><div class="wrap"><p class="back rv">{btn("competition.html", "المسابقة الأولى: المحاور واللوائح والجوائز", "arrow-left", "btn-ghost")}</p></div></section>')
     desc = 'استمارة تسجيل فريق في المسابقة الأولى لمشروع ينابيع (سورة الصف) وموافقة ولي الأمر للمشارك القاصر.'
     fcss, fjs = assets(PAGE)

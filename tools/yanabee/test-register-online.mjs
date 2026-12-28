@@ -1,11 +1,8 @@
-// Browser test of the online part of register.html (migration 0005): «أرسل التسجيل» → request number, «تابع طلبك» →
-// the team checklist (js/yb-checklist.js).
+// Browser test of the online part of register.html (migration 0037): the short request → a number → «تابع طلبك» (the
+// admin's answer, then the team's link, who has written, the final send) → ?join=CODE, where each member writes.
 //   python3 tools/yanabee/build.py register && node tools/yanabee/test-register-online.mjs
-// The page talks to a small FAKE Supabase (page.route at https://fake.supabase.test) that answers yb_register_team and
-// yb_track_request like supabase/migrations/0005_yb_register_fee.sql (same error keys, same checklist shape).
-// Covers: unconfigured mode (no send button, tracker off, local privacy text), the payload sent, the receipt (number,
-// copy, WhatsApp text, claim link, saved on this device), a repeated send, server and network errors, tracking
-// (wrong phone, statuses, fee, consents, group, next date, claim step, no child names), 390px layout, console errors.
+// The page talks to a small FAKE Supabase (page.route at https://fake.supabase.test) that answers like
+// supabase/migrations/0037_yb_entries.sql (same error keys, same shapes).
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
@@ -22,29 +19,45 @@ const CHILDREN = /سالم|يوسف|عمر حسن|زيد/;
 
 /* ---------------------------------------------------------------- fake backend (0005 semantics, trimmed) */
 class Fake {
-  constructor() { this.teams = []; this.calls = []; this.fail = null; this.offline = false; }
+  constructor() { this.teams = []; this.entries = []; this.calls = []; this.fail = null; this.offline = false; }
   digits(s) { return String(s || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9]/g, ''); }
   key(s) { return this.digits(s).slice(-9); }
   norm(s) { return String(s || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().replace(/^YN(?=.{8}$)/, ''); }
-  register(p) {
+  ask(p) {
     if (this.fail) return { ok: false, error: this.fail };
-    const n = (p.members || []).length;
-    if (n < 5 || n > 7) return { ok: false, error: 'members_count_invalid' };
-    const dup = this.teams.find(t => t.name === p.team && this.key(t.phone) === this.key(p.phone));
-    if (dup) return { ok: true, ref: dup.ref, team_id: dup.id, duplicate: true };
-    if (this.teams.some(t => t.name === p.team)) return { ok: false, error: 'team_name_taken' };
-    const ref = 'K7M2QW' + String(this.teams.length + 10);
-    const t = { id: 'team-' + (this.teams.length + 1), ref, name: p.team, area: p.area, phone: p.phone, status: 'submitted', fee: 'unpaid',
-      members: n, minors: p.members.filter(m => m.age < 18).length, consents: 0, claimed: false, group: null, next: null, note: null, created_at: '2026-11-09T10:00:00Z' };
-    this.teams.push(t);
-    return { ok: true, ref, team_id: t.id };
+    const dup = this.entries.find(t => t.team === p.team && this.key(t.phone) === this.key(p.phone));
+    if (dup) return { ok: true, ref: dup.ref, duplicate: true };
+    const ref = 'K7M2QW' + String(this.entries.length + 10);
+    this.entries.push({ ...p, ref, status: 'asked', note: null, created_at: '2026-11-09T10:00:00Z' });
+    return { ok: true, ref };
   }
+  accept(e = this.entries[0]) {   // the admin agrees
+    const t = { id: 'team-1', ref: e.ref, name: e.team, area: e.area, phone: e.phone, status: 'draft', fee: 'unpaid', consents: 0, claimed: false, group: null, next: null, note: null, created_at: e.created_at,
+      code: 'ABC234', list: [{ id: 'm1', full: e.leader, leader: true, age: e.age, roles: [] }] };
+    this.entries = this.entries.filter(x => x !== e); this.teams.push(t);
+    return t;
+  }
+  find(b) { return l => l.find(x => x.ref === this.norm(b.ref) && this.key(x.phone) === this.key(b.phone) && this.key(b.phone).length >= 7); }
   track(b) {
-    const t = this.teams.find(x => x.ref === this.norm(b.ref) && this.key(x.phone) === this.key(b.phone) && this.key(b.phone).length >= 7);
+    const e = this.find(b)(this.entries);
+    if (e) return { ok: true, entry: { ref: e.ref, team: e.team, area: e.area, status: e.status, note: e.note, created_at: e.created_at } };
+    const t = this.find(b)(this.teams);
     if (!t) return { ok: false, error: 'not_found' };
-    const { phone, id, ...pub } = t;
-    return { ok: true, team: { team_id: id, ...pub } };
+    const { phone, id, list, code, ...pub } = t;
+    const short = n => { const [a, z] = n.split(' '); return z ? a + ' ' + z[0] + '.' : a; };
+    return { ok: true, team: { team_id: id, members: list.length, minors: list.filter(m => m.age < 18).length, ...pub },
+      ...(!t.claimed && ['draft', 'returned'].includes(t.status) ? { fill: { code, members: list.map(m => ({ id: m.id, name: short(m.full), leader: !!m.leader, minor: m.age < 18, roles: m.roles })) } } : {}) };
   }
+  look(b) { const t = this.teams.find(x => x.code === b.code); return t ? { ok: true, team: t.name, members: t.list.length, max: 7, state: !['draft', 'returned'].includes(t.status) ? 'closed' : t.list.length >= 7 ? 'full' : 'open' } : { ok: false, error: 'team_not_found' }; }
+  write(b) {
+    const t = this.teams.find(x => x.code === b.code), p = b.p;
+    if (t.list.some(m => m.full === p.name)) return { ok: false, error: 'duplicate_member' };
+    if (p.age < 18 && !p.guardian) return { ok: false, error: 'guardian_required' };
+    t.list.push({ id: 'm' + (t.list.length + 1), full: p.name, age: p.age, roles: [] });
+    return { ok: true, team: t.name, members: t.list.length, minor: p.age < 18, linked: false };
+  }
+  drop(b) { const t = this.find(b)(this.teams); t.list = t.list.filter(m => m.id !== b.member_id); return { ok: true }; }
+  send(b) { const t = this.find(b)(this.teams); t.status = 'submitted'; t.sent = b; return { ok: true, team: {} }; }
   async handle(route) {
     const req = route.request();
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
@@ -54,7 +67,8 @@ class Fake {
     const body = req.postData() ? JSON.parse(req.postData()) : {};
     this.calls.push({ path: u.pathname, body });
     let out = { status: 404, body: { code: 'PGRST202', message: 'no function' } };
-    if (u.pathname === '/rest/v1/rpc/yb_register_team') out = { status: 200, body: this.register(body.p || {}) };
+    const F = { yb_entry_ask: b => this.ask(b.p || {}), yb_join_look: b => this.look(b), yb_join_write: b => this.write(b), yb_entry_drop: b => this.drop(b), yb_entry_send: b => this.send(b) }[u.pathname.split('/').pop()];
+    if (F) out = { status: 200, body: F(body) };
     if (u.pathname === '/rest/v1/rpc/yb_track_request') out = { status: 200, body: this.track(body) };
     if (u.pathname === '/rest/v1/rpc/yb_registration_stats') out = { status: 200, body: this.stats || { target: 12, registered: this.teams.length + 2, approved: 1 } };
     return route.fulfill({ status: out.status, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(out.body) });
@@ -69,7 +83,7 @@ const DRAFT = {
   m: [{ n: 'خالد سعيد', a: '16', c: '05301110000' }, { n: 'سالم أحمد', a: '12', c: '05302220000' }, { n: 'يوسف علي', a: '13', c: '05303330000' }, { n: 'عمر حسن', a: '14', c: '05304440000' }, { n: 'زيد محمود', a: '19', c: '05305550000' }]
 };
 const setCfg = ([u]) => { const cfg = { url: u, anonKey: 'fake-anon-key' }; Object.defineProperty(window, 'YB_CONFIG', { configurable: true, get: () => cfg, set: () => {} }); };
-async function open(fake, { configured = true, draft = DRAFT, mobile = false, sent = null, query = '' } = {}) {
+async function open(fake, { configured = true, draft = null, mobile = false, sent = null, query = '' } = {}) {
   const ctx = await browser.newContext({ ...(mobile ? PHONE : { viewport: { width: 1280, height: 900 } }), reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] });
   const p = await ctx.newPage();
   p.errs = [];
@@ -86,7 +100,7 @@ async function open(fake, { configured = true, draft = DRAFT, mobile = false, se
     if (s) localStorage.setItem('yanabee-reg-sent', JSON.stringify(s));
   }, [draft, sent]);
   await p.goto(url('register.html') + query);
-  await p.waitForSelector('[data-members] tr');
+  await p.waitForSelector('[data-members] tr', { state: 'attached' });
   return { ctx, p };
 }
 const checkForm = async p => { await p.click('[data-reg] button[type=submit]'); await p.waitForSelector('[data-done]:not([hidden])'); };
@@ -95,99 +109,134 @@ const cls = async (p, step) => (await p.getAttribute(`[data-step=${step}]`, 'cla
 /* ================================================================ 1. unconfigured */
 section('without a backend the page stays local');
 {
-  const { ctx, p } = await open(null, { configured: false });
-  check('local privacy text shown, online text hidden', await p.isVisible('[data-priv-local]') && !(await p.isVisible('[data-priv-online]')));
+  const { ctx, p } = await open(null, { configured: false, draft: DRAFT });
+  check('no request form; it points to the paper form, which is open', !(await p.isVisible('[data-ask]')) && await p.isVisible('[data-ask-off]') && await p.isVisible('[data-reg]'));
   check('the tracker form is hidden and says online tracking is off', !(await p.isVisible('[data-track-form]')) && await p.isVisible('[data-track-off]'));
   await checkForm(p);
-  check('a checked form offers print and copy but no send button', !(await p.isVisible('[data-send-box]')) && await p.isVisible('[data-print-form]'));
+  check('a checked paper form offers print and copy, and nothing to send', await p.isVisible('[data-print-form]') && !(await p.$('[data-send]')));
   check('no team count without a backend', await p.locator('[data-cs-teams]').first().isHidden());
   check('no console errors (unconfigured)', !p.errs.length, p.errs.join(' | '));
   await ctx.close();
 }
 
-/* ================================================================ 2. sending */
-section('send once, get a request number');
+/* ================================================================ 2. the request */
 const fake = new Fake();
+const fillAsk = async (p, o = {}) => { for (const [k, v] of Object.entries({ team: 'فريق الفجر', leader: 'خالد سعيد', age: '19', phone: '0530 517 5431', area: 'حي السلام', ...o })) await p.fill(`[data-ask] [name=${k}]`, v); };
+const track = async (p) => { await p.click('[data-track-form] button[type=submit]'); };
+section('the leader asks, the admin has not answered');
 {
   const { ctx, p } = await open(fake);
-  check('online privacy text shown', await p.isVisible('[data-priv-online]') && !(await p.isVisible('[data-priv-local]')));
+  check('the short request is what the page opens with; the long form is folded, not gone', await p.isVisible('[data-ask]') && !(await p.isVisible('[data-ask-off]')) && !(await p.isVisible('[data-reg]')) && await p.isVisible('[data-paper] > summary') && await p.evaluate(() => document.getElementById('entry').getBoundingClientRect().top < document.getElementById('c-form').getBoundingClientRect().top));
   await p.waitForSelector('[data-cs-teams]:not([hidden])');
-  check('the status strip counts registered teams: «سُجّل 2 من 12 فريقًا · اعتُمد 1 · بقي 10»', (await p.locator('[data-cs-teams-t]').first().textContent()) === 'سُجّل 2 من 12 فريقًا · اعتُمد 1 · بقي 10');
-  check('the bar is 17% wide (2 of 12)', (await p.locator('[data-cs-bar]').first().getAttribute('style')).includes('17%'));
-  check('the tracker form is shown', await p.isVisible('[data-track-form]') && !(await p.isVisible('[data-track-off]')));
-  check('no send button before the form is checked', !(await p.isVisible('[data-send-box]')));
-  await checkForm(p);
-  check('a checked form shows «أرسل التسجيل»', await p.isVisible('[data-send]'));
-  await p.mouse.move(0, 0);   // a pointer parked on the button's edge makes its hover lift flicker
-  await p.click('[data-send]');
+  check('the status strip counts registered teams', /^سُجّل 2 من 12 فريقًا/.test(await p.locator('[data-cs-teams-t]').first().textContent()));
+  const errs = [];
+  await p.click('[data-ask] button[type=submit]'); errs.push(await p.textContent('[data-ask-err]'));
+  await fillAsk(p, { phone: '12' }); await p.click('[data-ask] button[type=submit]'); errs.push(await p.textContent('[data-ask-err]'));
+  await fillAsk(p); await p.click('[data-ask] button[type=submit]'); errs.push(await p.textContent('[data-ask-err]'));
+  check('one message at a time: team, phone, pledge; nothing sent yet', /اسم الفريق/.test(errs[0]) && /رقم تواصل/.test(errs[1]) && /تعهد/.test(errs[2]) && !fake.calls.some(c => c.path.endsWith('yb_entry_ask')), errs.join(' | '));
+  await p.check('[data-ask] [name=pledges]');
+  fake.fail = 'team_name_taken';
+  await p.click('[data-ask] button[type=submit]');
+  await p.waitForFunction(() => /مستخدم لفريق آخر/.test(document.querySelector('[data-ask-err]').textContent));
+  fake.fail = null; fake.offline = true;
+  await p.click('[data-ask] button[type=submit]');
+  await p.waitForFunction(() => /تحقق من الاتصال/.test(document.querySelector('[data-ask-err]').textContent));
+  check('a refusal and a lost connection are said plainly, and the form keeps what was typed', (await p.inputValue('[data-ask] [name=team]')) === 'فريق الفجر');
+  fake.offline = false;
+  await p.click('[data-ask] button[type=submit]');
   await p.waitForSelector('[data-sent]:not([hidden])');
-  const regs = fake.calls.filter(c => c.path.endsWith('yb_register_team'));
-  const P = regs[0] && regs[0].body.p;
-  check('one register call was made', regs.length === 1);
-  check('payload: team, leader, phone, area, empty email as null', P && P.team === 'فريق الفجر' && P.leader === 'خالد سعيد' && P.phone === '0530 517 5431' && P.area === 'حي السلام' && P.email === null);
-  check('payload: five members, the leader first, ages as numbers', P && P.members.length === 5 && P.members[0].name === 'خالد سعيد' && P.members.every(m => typeof m.age === 'number') && P.members[1].contact === '05302220000');
-  check('payload: nominees and pledges', P && P.reciter1 === 'سالم أحمد' && P.reciter2 === 'يوسف علي' && P.chess === 'عمر حسن' && P.coordinator === 'زيد محمود' && P.pledges === true);
-  const ref = await p.textContent('[data-sent] [data-ref]');
-  check('the receipt shows the request number as YN-XXXX-XXXX', ref === 'YN-K7M2-QW10', ref);
-  check('the receipt heading says it arrived', /وصل تسجيل فريقكم/.test(await p.textContent('[data-sent] h4')));
-  const wa = await p.getAttribute('[data-wa-sent]', 'href');
-  check('WhatsApp goes to the official number with the team and the request number', wa.startsWith('https://wa.me/905305175431?text=') && decodeURIComponent(wa).includes('YN-K7M2-QW10') && decodeURIComponent(wa).includes('فريق الفجر'));
-  check('the claim link opens the account page with the request number', (await p.getAttribute('[data-claim-link]', 'href')) === 'account.html?claim=K7M2QW10');
-  check('the send box is gone after sending', !(await p.isVisible('[data-send-box]')));
-  const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('yanabee-reg-sent') || '[]'));
-  check('the request is saved on this device (number, team, phone)', saved.length === 1 && saved[0].ref === 'K7M2QW10' && saved[0].team === 'فريق الفجر' && saved[0].phone === '0530 517 5431');
-  check('the tracker lists it under «طلبات أُرسلت من هذا الجهاز»', await p.isVisible('[data-mine="K7M2QW10"]'));
+  const P = fake.calls.filter(c => c.path.endsWith('yb_entry_ask')).pop().body.p;
+  check('only the leader\'s details are sent', JSON.stringify(P) === JSON.stringify({ team: 'فريق الفجر', leader: 'خالد سعيد', age: 19, phone: '0530 517 5431', area: 'حي السلام', pledges: true }), JSON.stringify(P));
+  check('the number is shown, and that the admin must agree', (await p.textContent('[data-sent] [data-ref]')) === 'YN-K7M2-QW10' && /ننتظر موافقة الإدارة/.test(await p.textContent('[data-sent] h3')) && !(await p.isVisible('[data-ask]')));
+  const wa = decodeURIComponent(await p.getAttribute('[data-wa-sent]', 'href'));
+  check('WhatsApp to the organisers carries the team and the number', wa.startsWith('https://wa.me/905305175431?text=') && wa.includes('YN-K7M2-QW10') && wa.includes('فريق الفجر'));
   await p.click('[data-copy-ref]');
-  check('copy puts the formatted number on the clipboard', (await p.evaluate(() => navigator.clipboard.readText())) === 'YN-K7M2-QW10');
-
-  section('tracking from the receipt');
-  await p.click('[data-go-track]');
-  await p.waitForSelector('[data-track-out] .ybc');
-  const steps = await p.$$eval('[data-track-out] .ybc-s', ls => ls.map(l => [l.dataset.step, l.className.replace('ybc-s ', '')]));
-  check('the checklist: sent done, fee / consents / review / draw waiting, claim waiting', JSON.stringify(steps) === JSON.stringify([['sent', 'is-done'], ['fee', 'is-wait'], ['consent', 'is-wait'], ['review', 'is-wait'], ['draw', 'is-wait'], ['claim', 'is-wait']]), JSON.stringify(steps));
-  check('the ring counts 1 of 5', (await p.textContent('[data-track-out] .ybc-ring')).replace(/\s/g, '') === '1من5');
-  check('consents read «استُلمت 0 من 4»', /استُلمت 0 من 4/.test(await p.textContent('[data-step=consent]')));
-  check('the checklist names the team and the request number', /فريق الفجر/.test(await p.textContent('.ybc-t')) && /YN-K7M2-QW10/.test(await p.textContent('.ybc-t')));
-  check('no child name appears in the checklist', !CHILDREN.test(await p.textContent('[data-track-out]')));
-  check('the claim step links to the account page', (await p.getAttribute('[data-step=claim] a', 'href')) === 'account.html?claim=K7M2QW10');
-  check('the tracker fields were filled', (await p.inputValue('[name=ref]')) === 'YN-K7M2-QW10' && (await p.inputValue('[name=tphone]')) === '0530 517 5431');
-
-  section('sending the same form again');
-  await p.evaluate(() => { document.querySelector('[data-sent]').hidden = true; });
-  await checkForm(p);
-  await p.mouse.move(0, 0);   // a pointer parked on the button's edge makes its hover lift flicker
-  await p.click('[data-send]');
+  check('copy puts the number on the clipboard', (await p.evaluate(() => navigator.clipboard.readText())) === 'YN-K7M2-QW10');
+  await p.waitForSelector('[data-track-out] [data-entry=asked]');
+  check('the tracker says the request is with the admin; no link, no checklist', /عند إدارة المسابقة/.test(await p.textContent('[data-track-out]')) && !(await p.$('[data-fill]')) && !(await p.$('.ybc')));
+  check('the request is kept on this device', await p.isVisible('[data-mine="K7M2QW10"]'));
+  await p.click('[data-ask-more]'); await fillAsk(p); await p.check('[data-ask] [name=pledges]'); await p.click('[data-ask] button[type=submit]');
   await p.waitForSelector('[data-sent]:not([hidden])');
-  check('a repeated send says it arrived before, same number', /وصل طلبكم من قبل/.test(await p.textContent('[data-sent] h4')) && (await p.textContent('[data-sent] [data-ref]')) === 'YN-K7M2-QW10');
-  check('still one saved request', (await p.evaluate(() => JSON.parse(localStorage.getItem('yanabee-reg-sent')).length)) === 1);
-  check('no console errors (send + track)', !p.errs.length, p.errs.join(' | '));
+  check('the same request again: «وصل طلبكم من قبل», one request', /وصل طلبكم من قبل/.test(await p.textContent('[data-sent] h3')) && fake.entries.length === 1);
+  Object.assign(fake.entries[0], { status: 'declined', note: 'اتصلوا بنا أولًا.' });
+  await track(p); await p.waitForSelector('[data-entry=declined]');
+  check('a no comes with its reason', /اتصلوا بنا أولًا/.test(await p.textContent('[data-entry=declined]')));
+  check('no console errors (request)', !p.errs.length, p.errs.join(' | '));
   await ctx.close();
 }
 
-section('errors while sending');
+section('the admin agrees: the link, then each member writes');
+Object.assign(fake.entries[0], { status: 'asked', note: null });
+const T = fake.accept();
 {
-  const f2 = new Fake();
-  f2.fail = 'team_name_taken';
-  const { ctx, p } = await open(f2);
-  await checkForm(p);
-  await p.mouse.move(0, 0);   // a pointer parked on the button's edge makes its hover lift flicker
-  await p.click('[data-send]');
-  await p.waitForSelector('[data-send-err]:not([hidden])');
-  check('a server refusal shows its Arabic text', (await p.textContent('[data-send-err]')) === 'هذا الاسم مستخدم لفريق آخر. اختر اسمًا مختلفًا.');
-  check('no receipt after a refusal', !(await p.isVisible('[data-sent]')));
-  check('the send button is usable again', await p.isEnabled('[data-send]'));
-  f2.fail = null; f2.offline = true;
-  await p.mouse.move(0, 0);   // a pointer parked on the button's edge makes its hover lift flicker
-  await p.click('[data-send]');
-  await p.waitForFunction(() => /تحقق من الاتصال/.test(document.querySelector('[data-send-err]').textContent));
-  check('a network failure says the data is kept and to try again', /بياناتك محفوظة في هذا المتصفح/.test(await p.textContent('[data-send-err]')));
-  f2.offline = false;
-  await p.fill('[data-reg] [name=team]', '');
-  await p.mouse.move(0, 0);   // a pointer parked on the button's edge makes its hover lift flicker
-  await p.click('[data-send]');
-  check('a form changed into an invalid one asks to check it first', /تحقق من الاستمارة/.test(await p.textContent('[data-send-err]')));
-  check('nothing was saved on this device', (await p.evaluate(() => localStorage.getItem('yanabee-reg-sent'))) === null);
+  const { ctx, p } = await open(fake, { sent: [{ ref: T.ref, team: T.name, phone: T.phone, at: 'x' }] });
+  await p.click('[data-mine]'); await p.waitForSelector('[data-fill]');
+  const link = await p.textContent('[data-join-link]');
+  check('the team\'s link is there with WhatsApp and copy', /register\.html\?join=ABC234$/.test(link) && decodeURIComponent(await p.getAttribute('[data-share]', 'href')).includes(link));
+  check('one has written, four to go, no send yet', /كتب بياناته: 1 من 5 إلى 7/.test(await p.textContent('[data-fill]')) && /4 أعضاء/.test(await p.textContent('[data-fill-need]')) && !(await p.$('[data-fill-send]')));
   await ctx.close();
+}
+{
+  const { ctx, p } = await open(fake, { query: '?join=abc234', mobile: true });
+  await p.waitForSelector('[data-join-form]:not([hidden])');
+  check('the link shows only the member\'s form: the team, no other section', /^أهلًا بك في «فريق الفجر»$/.test(await p.textContent('[data-join-t]')) && await p.evaluate(() => [...document.querySelectorAll('main > *')].filter(e => e.getBoundingClientRect().height > 0).map(e => e.id).join() === 'join'));
+  check('the guardian is not asked before the age says so', !(await p.isVisible('[name=guardian]')));
+  await p.fill('[data-join-form] [name=name]', 'سالم أحمد علي'); await p.fill('[data-join-form] [name=age]', '12');
+  check('under 18: the guardian\'s name and phone', await p.isVisible('[name=guardian]') && /ولي أمرك/.test(await p.textContent('[data-phone-l]')));
+  await p.fill('[data-join-form] [name=phone]', '05302220000');
+  await p.click('[data-join-form] button[type=submit]');
+  check('without the guardian it asks for it', /اسم ولي أمرك/.test(await p.textContent('[data-join-err]')) && T.list.length === 1);
+  await p.fill('[name=guardian]', 'أحمد علي');
+  await p.screenshot({ path: process.env.SHOT_DIR ? process.env.SHOT_DIR + '/join.png' : undefined }).catch(() => {});
+  await p.click('[data-join-form] button[type=submit]');
+  await p.waitForSelector('[data-join-ok]:not([hidden])');
+  check('done: thanked by first name, and the consent paper is the one step left', /وصلت بياناتك يا سالم/.test(await p.textContent('[data-join-ok] h2')) && await p.isVisible('[data-join-print]'));
+  await p.evaluate(() => { window.print = () => {}; }); await p.click('[data-join-print]');
+  check('the consent paper carries the name, the team and the phone', /سالم أحمد علي/.test(await p.textContent('[data-consent-print]')) && /فريق الفجر/.test(await p.textContent('[data-consent-print]')) && /05302220000/.test(await p.textContent('[data-consent-print]')));
+  await p.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await p.click('[data-join-more]');
+  check('a second member on the same phone starts empty', (await p.inputValue('[data-join-form] [name=name]')) === '' && !(await p.isVisible('[name=guardian]')));
+  await p.fill('[data-join-form] [name=name]', 'سالم أحمد علي'); await p.fill('[data-join-form] [name=age]', '20'); await p.fill('[data-join-form] [name=phone]', '05302220000');
+  await p.click('[data-join-form] button[type=submit]');
+  await p.waitForFunction(() => /من قبل/.test(document.querySelector('[data-join-err]').textContent));
+  check('a name already written is refused kindly', T.list.length === 2);
+  await p.fill('[data-join-form] [name=name]', 'عمر حسن'); await p.click('[data-join-form] button[type=submit]');
+  await p.waitForSelector('[data-join-ok]:not([hidden])');
+  check('an adult is simply finished', /انتهيت/.test(await p.textContent('[data-join-ok]')) && !(await p.$('[data-join-print]')));
+  check('no overflow at 390px and no console errors', (await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 1 && !p.errs.length, p.errs.join(' | '));
+  await ctx.close();
+}
+{
+  const { ctx, p } = await open(fake, { query: '?join=ZZZZZZ' });
+  await p.waitForFunction(() => /غير صحيح/.test(document.querySelector('[data-join-s]').textContent));
+  check('a wrong link says so and shows no form', !(await p.isVisible('[data-join-form]')));
+  await ctx.close();
+}
+
+section('the leader completes the team');
+{
+  ['يوسف محمود', 'زيد خالد', 'ماجد فارس', 'خطأ مكرر'].forEach(n => fake.write({ code: 'ABC234', p: { name: n, age: 20 } }));
+  const { ctx, p } = await open(fake, { mobile: true, sent: [{ ref: T.ref, team: T.name, phone: T.phone, at: 'x' }] });
+  await p.click('[data-mine]'); await p.waitForSelector('[data-fill-send]');
+  check('members are shown as a first name and an initial only', /سالم أ\./.test(await p.textContent('.fill-l')) && !/أحمد|محمود/.test(await p.textContent('.fill-l')));
+  p.on('dialog', d => d.accept());
+  await p.click('[data-member=m7] .fill-x'); await p.waitForFunction(() => !document.querySelector('[data-member=m7]'));
+  check('a wrong line is removed after a question; the leader\'s own cannot be', T.list.length === 6 && !(await p.$('[data-member=m1] .fill-x')));
+  await p.selectOption('[data-fill-send] [name=reciter]', 'm2'); await p.selectOption('[data-fill-send] [name=reserve]', 'm2'); await p.selectOption('[data-fill-send] [name=chess]', 'm3');
+  await p.click('[data-fill-send] button');
+  check('the two reciters must differ', /مختلفين/.test(await p.textContent('[data-fill-err]')) && T.status === 'draft');
+  await p.selectOption('[data-fill-send] [name=reserve]', 'm4');
+  if (process.env.SHOT_DIR) await p.locator('[data-fill]').screenshot({ path: process.env.SHOT_DIR + '/fill.png' });
+  await p.click('[data-fill-send] button');
+  await p.waitForFunction(() => !document.querySelector('[data-fill]') && document.querySelector('.ybc'));
+  check('sent for the final check: the list closes and the checklist stays', T.status === 'submitted' && T.sent.reciter === 'm2' && T.sent.coord === null && /قيد المراجعة/.test(await p.textContent('[data-step=review]')));
+  const over = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check('no overflow on a phone, no console errors', over <= 1 && !p.errs.length, over + p.errs.join(' | '));
+  await ctx.close();
+  const o2 = await open(fake, { query: '?join=ABC234' });
+  await o2.p.waitForFunction(() => /لم تعد تقبل/.test(document.querySelector('[data-join-s]').textContent));
+  check('after that the link is closed', !(await o2.p.isVisible('[data-join-form]')));
+  await o2.ctx.close();
 }
 
 /* ================================================================ 3. tracking by hand */
@@ -203,7 +252,7 @@ section('«تابع طلبك» by hand');
   await p.fill('[name=tphone]', '');
   await p.click('[data-track-form] button[type=submit]');
   check('an empty phone is caught on the page', /اكتب رقم الطلب ورقم هاتف القائد/.test(await p.textContent('[data-track-err]')));
-  Object.assign(t, { status: 'returned', note: 'أضيفوا رقم ولي أمر العضو الثالث.', fee: 'paid', consents: 4 });
+  Object.assign(t, { status: 'returned', note: 'أضيفوا رقم ولي أمر العضو الثالث.', fee: 'paid', consents: 1 });
   await p.fill('[name=tphone]', '+90 530 517 54 31');
   await p.click('[data-track-form] button[type=submit]');
   await p.waitForSelector('[data-track-out] .ybc');
@@ -258,26 +307,6 @@ section('the reserve list and the roles (migration 0006)');
   await p.waitForFunction(() => (document.querySelector('[data-step=place]') || {}).className?.includes('is-done'));
   check('with a place and all roles both steps are done', (await cls(p, 'roles')).includes('is-done') && /للفريق مكان/.test(await p.textContent('[data-step=place]')));
   delete t.waitlist; delete t.wait_pos; delete t.roles; fake.stats = null;
-  await ctx.close();
-}
-
-/* ================================================================ 4. phone */
-section('390px phone');
-{
-  Object.assign(fake.teams[0], { status: 'submitted', note: null, claimed: false });
-  const { ctx, p } = await open(fake, { mobile: true });
-  await checkForm(p);
-  await p.mouse.move(0, 0);   // a pointer parked on the button's edge makes its hover lift flicker
-  await p.click('[data-send]');
-  await p.waitForSelector('[data-sent]:not([hidden])');
-  await p.click('[data-go-track]');
-  await p.waitForSelector('[data-track-out] .ybc');
-  const over = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  check('no horizontal overflow at 390px with the receipt and the checklist', over <= 1, String(over));
-  const small = await p.$$eval('[data-sent] .btn, [data-track-form] .btn', bs => bs.filter(b => b.getBoundingClientRect().height < 40).length);
-  check('receipt and tracker buttons are at least 40px tall', small === 0, String(small));
-  check('the tracker fields stack on a phone', await p.evaluate(() => { const [a, b] = document.querySelectorAll('[data-track-form] label'); return b.getBoundingClientRect().top >= a.getBoundingClientRect().bottom - 1; }));
-  check('no console errors (phone)', !p.errs.length, p.errs.join(' | '));
   await ctx.close();
 }
 
