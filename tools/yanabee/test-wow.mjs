@@ -214,6 +214,7 @@ console.log('page push transition (cross-document view transitions, http)');
 {
   const { ctx, p, errs } = await open(HTTP + 'teams.html');
   check('html[data-nav] is set before first paint (inline head script)', await p.evaluate(() => ['forward', 'back', 'reload'].includes(document.documentElement.dataset.nav)));
+  check('the page turn is switched on inline, before any stylesheet (from a file alone Chrome skipped about half)', await p.evaluate(() => { const h = [...document.head.children], i = h.findIndex(e => e.tagName === 'STYLE' && /@view-transition/.test(e.textContent)); return i >= 0 && i < h.findIndex(e => e.rel === 'stylesheet'); }));
   check('the inline head script registers pageswap/pagereveal', await p.evaluate(() => typeof PageRevealEvent === 'function'));
   const R = await vtNav(p, 'teams.html', '.links a[href="operations.html"]', 'operations.html');
   check('forward navigation ran a cross-document view transition (types + data-nav = forward)', !!R && R.nav === 'forward' && (R.types || []).includes('forward'), JSON.stringify(R && { nav: R.nav, types: R.types }));

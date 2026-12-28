@@ -80,6 +80,7 @@ bdi[lang=en]{font-family:'Readex Pro',var(--font);font-weight:inherit}
 .skip{position:fixed;top:-60px;inset-inline-start:12px;z-index:300;background:var(--brand);color:var(--on-brand);padding:8px 16px;border-radius:10px;text-decoration:none;transition:top .2s}
 .skip:focus-visible{top:12px}
 @media(prefers-reduced-motion:no-preference){
+  /* @view-transition is also inline at the top of every page (core.py): from this file alone Chrome often reads it too late and skips the page turn */
   @view-transition{navigation:auto}
   ::view-transition-old(root){animation:vt-out .2s ease both}
   ::view-transition-new(root){animation:vt-in .34s var(--ease) both}
