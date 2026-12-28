@@ -5,6 +5,7 @@
 // lines, no score), print class toggling (window.print stubbed, afterprint, __yanabeePrintOnly), print CSS, clear,
 // storage blocked, no JS, phone 390px (no overflow, 44px targets, preview hidden), dark theme, console errors, network.
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
@@ -12,7 +13,18 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { chromium } = createRequire(import.meta.url)(path.join(process.env.NODE_PATH || execSync('npm root -g').toString().trim(), 'playwright'));
-const url = f => 'file://' + path.join(ROOT, 'site/yanabee', f);
+// over HTTP as visitors get it: headless Chromium sometimes gives a reloaded file:// page an empty localStorage
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg' };
+const SITE = path.join(ROOT, 'site/yanabee');
+const server = http.createServer((req, res) => {
+  const f = path.join(SITE, decodeURIComponent(req.url.split('?')[0]));
+  if (!f.startsWith(SITE) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' });
+  fs.createReadStream(f).pipe(res);
+});
+await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+const BASE = `http://127.0.0.1:${server.address().port}/`;
+const url = f => BASE + f;
 let pass = 0; const fails = [];
 const check = (n, ok, d = '') => { if (ok) { pass++; console.log('  ok  ' + n); } else { fails.push(n + (d ? ' — ' + d : '')); console.log('  FAIL ' + n + (d ? ' — ' + d : '')); } };
 
@@ -51,7 +63,7 @@ async function open(opts = {}, init = null) {
   const errs = [], net = [];
   p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_FAILED|net::/.test(m.text() + (m.location() && m.location().url || ''))) errs.push(m.text()); });
-  p.on('request', r => { if (!r.url().startsWith('file://') && !r.url().startsWith('data:') && !/fonts\.(googleapis|gstatic)\.com/.test(r.url())) net.push(r.url()); });
+  p.on('request', r => { if (!r.url().startsWith(BASE) && !r.url().startsWith('data:') && !/fonts\.(googleapis|gstatic)\.com/.test(r.url())) net.push(r.url()); });
   await p.route('**/fonts.g*/**', r => r.abort());
   await p.goto(url('method.html'));
   await ready(p);
@@ -65,18 +77,7 @@ async function open(opts = {}, init = null) {
 async function ready(p) { await p.waitForFunction(() => window.__yanabeeReady === true && !document.getElementById('pl-tool').hidden); }
 const txt = (p, s) => p.$eval(s, e => e.textContent.replace(/\s+/g, ' ').trim());
 const dbgState = async p => JSON.stringify({ name: await p.inputValue('#pl-name'), keep: await p.isChecked('#pl-keep'), pledge: await p.inputValue('#pl-pledge'), when: await p.inputValue('#pl-when'), tab: await p.$eval('[role=tab][aria-selected=true]', t => t.id), stored: await stored(p) });
-// Reload, keeping localStorage. Headless Chromium sometimes starts a file:// page after a reload with an empty
-// localStorage (seen with a bare setItem on 404.html too, unrelated to this feature). When that happens the stored
-// items are put back and the page is reloaded again, so what is tested is this script's restore, not the quirk.
-async function reloadKeep(p) {
-  const snap = await p.evaluate(() => Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)])));
-  for (let i = 0; i < 4; i++) {
-    await p.reload(); await ready(p);
-    const same = await p.evaluate(s => Object.keys(s).every(k => localStorage.getItem(k) === s[k]), snap);
-    if (same) return;
-    await p.evaluate(s => { for (const k in s) localStorage.setItem(k, s[k]); }, snap);
-  }
-}
+async function reloadKeep(p) { await p.reload(); await ready(p); }
 // #pl-status is cleared and re-filled on the next frame (so a repeated message is announced again): wait for it
 const statusHas = (p, s) => p.waitForFunction(x => document.getElementById('pl-status').textContent.includes(x), s, { timeout: 3000 }).then(() => true, () => false);
 const flush = p => p.waitForTimeout(500);   // > the 350ms save debounce
@@ -528,5 +529,6 @@ console.log('\n# without JavaScript');
 
 for (const o of opened) await o.ctx.close().catch(() => {});
 await browser.close();
+server.close();
 console.log(`\n${pass} passed, ${fails.length} failed`);
 if (fails.length) { console.log(fails.map(f => ' - ' + f).join('\n')); process.exit(1); }
