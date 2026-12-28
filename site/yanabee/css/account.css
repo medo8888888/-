@@ -436,6 +436,57 @@
 .a-chat-mutes{display:grid;gap:8px;padding-top:10px;border-top:1px dashed var(--line-2)}
 .a-chat-mutes[hidden]{display:none}
 
+/* the team's room (migration 0039) */
+.a-tc,.a-tcd{display:grid;gap:12px;align-content:start}
+.a-tc>*,.a-tcd>*{min-width:0;margin-block:0}
+.a-tc[hidden],.a-tcd[hidden],.a-tc>[hidden],.a-tcd>[hidden]{display:none}
+.a-tc-l{align-content:start;min-height:220px;max-height:min(62vh,560px);padding:14px}
+.a-tc-l .a-chat-i{border-radius:18px;max-width:min(84%,440px);min-width:0}
+.a-tc-l .a-chat-i.cont .a-chat-top{display:none}
+.a-tc-l .a-chat-i.cont{margin-top:-4px}
+.a-tc-l .a-chat-i.stk{background:none;border-color:transparent;padding-block:4px}
+.a-tc-older:empty{display:none}
+.a-tc-older{text-align:center}
+.a-tc-meta{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;justify-content:space-between}
+.a-tc-more summary{list-style:none;cursor:pointer;min-width:44px;min-height:32px;display:grid;place-items:center;border-radius:999px;color:var(--ink-3,var(--ink-2));font-weight:700;margin-inline-start:auto}
+.a-tc-more summary::-webkit-details-marker{display:none}
+.a-tc-more summary:hover{background:color-mix(in oklab,var(--brand) 12%,transparent)}
+.a-tc-more[open]{flex-basis:100%}
+.a-tc-img{display:grid;place-items:center;padding:0;border:0;border-radius:14px;overflow:hidden;background:var(--surface-2);color:var(--ink-2);cursor:zoom-in;width:min(260px,100%);min-height:120px}
+.a-tc-img img{display:block;width:100%;height:auto;max-height:240px;object-fit:cover}
+.a-tc-img.big{width:100%;cursor:zoom-out}
+.a-tc-img.big img{max-height:none;object-fit:contain}
+.a-tc-voice{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.a-tc-voice audio,.a-tc-rec audio{width:min(260px,100%);height:44px}
+.a-stk{display:inline-grid;justify-items:center;gap:4px;color:var(--ink)}
+.a-stk b{font-size:.92rem}
+.a-stk-art{display:block;width:96px;height:96px}
+.a-stk-art svg{display:block;width:100%;height:100%}
+.a-stk-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.a-stk-grid .a-stk{display:grid;width:100%;padding:10px 6px;border:1px solid var(--line);border-radius:14px;background:var(--surface);font:inherit;cursor:pointer}
+.a-stk-grid .a-stk:hover{border-color:var(--brand);background:color-mix(in oklab,var(--brand) 7%,var(--surface))}
+.a-stk-grid .a-stk-art{width:56px;height:56px}
+.a-tc-foot,.a-tc-f{display:grid;gap:10px}
+.a-tc-foot:empty{display:none}
+.a-tc-row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
+.a-tc-row textarea.a-note-in{min-height:48px;resize:vertical;field-sizing:content;max-height:180px}
+.a-tc-row .btn{min-height:48px}
+.a-tc-tools{display:flex;flex-wrap:wrap;gap:8px}
+.a-tc-file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.a-tc-pre{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.a-tc-pre img{width:84px;height:84px;object-fit:cover;border-radius:12px;border:1px solid var(--line)}
+.a-tc-rec{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2);font-variant-numeric:tabular-nums}
+.a-tc-dot{width:12px;height:12px;border-radius:50%;background:#dc2626}
+@media (prefers-reduced-motion:no-preference){.a-tc-dot{animation:a-tc-dot 1.2s ease-in-out infinite}@keyframes a-tc-dot{50%{opacity:.25}}}
+.a-tcd-sws{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.a-tcd-sw{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2);cursor:pointer}
+.a-tcd-sw input{width:22px;height:22px;flex:none;accent-color:var(--brand)}
+.a-tcd-sw span{display:grid;gap:2px}
+.a-tcd-l{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.a-tcd-l li{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 14px;border:1px solid var(--line);border-radius:14px}
+.a-tcd-l li>div{display:grid;margin-inline-end:auto;min-width:0}
+.a-tcd-room:empty{display:none}
+
 /* judging and final results (migration 0010) */
 .a-tabs-9{grid-template-columns:repeat(9,1fr)}
 @media (max-width:960px){.a-tabs-9{grid-template-columns:repeat(5,1fr)}.a-tabs-9 .a-tab span{font-size:.72rem}}

@@ -129,7 +129,7 @@
 
   /* ------------------------------------------------------------------ app state */
   const S = { seq: 0, uid: null, role: null, expired: false, manualOut: false, recoveryDone: false, stopPoll: null, stopInbox: null, rendered: null, modeSet: null, confirmedShown: false };
-  const clearData = () => { A.teams = []; A.members = []; A.profiles = []; A.state = undefined; A.evm = null; A.res = null; A.proj = null; A.ann = null; A.chat = null; A.judge = null; O.res = null; O.proj = null; A.today = null; O.evm = null; O.chat = null; O.tiles = null; A.home = null; A.todayH = null; A.fxTab = null; L.chat = null; L.team = null; L.members = []; L.style = null; A.stats = null; A.alb = null; A.lib = null; A.pld = null; A.tld = null; L.links = null; A.ads = null; };
+  const clearData = () => { A.teams = []; A.members = []; A.profiles = []; A.state = undefined; A.evm = null; A.res = null; A.proj = null; A.ann = null; A.chat = null; A.tcd = null; L.tchat = null; A.judge = null; O.res = null; O.proj = null; A.today = null; O.evm = null; O.chat = null; O.tiles = null; A.home = null; A.todayH = null; A.fxTab = null; L.chat = null; L.team = null; L.members = []; L.style = null; A.stats = null; A.alb = null; A.lib = null; A.pld = null; A.tld = null; L.links = null; A.ads = null; };
 
   function mount(node, focus) {
     put(root, node);
@@ -308,7 +308,7 @@
     return r && r.leaked ? 'كلمة المرور هذه ظهرت في تسريبات بيانات منشورة على الإنترنت، فقد يجرّبها من يحاول اختراق الحسابات. اختر كلمة أخرى لم تستعملها في مواقع أخرى.' : '';
   }
   // the date of privacy.html (content/yanabee/privacy.txt @updated): a new date asks every account to read it again
-  const NOTICE_V = '2026-12-10';
+  const NOTICE_V = '2026-12-28';
   // signs the person out after `minutes` without using the page; a warning two minutes before
   function idleGuard(minutes, why) {
     if (S.idle) S.idle.stop();
@@ -2840,7 +2840,7 @@
               });
             }, { 'data-fk': 'sd-purge' })) : null,
             h('h4', { text: '2. ابدأ الموسم القادم' }),
-            h('p', { class: 'a-hint', text: 'يُمسح من الموسم السابق: الفرق وأعضاؤها والنتائج والمواعيد والحفظ والأخبار وغرفة القادة والتحكيم. تبقى: الحسابات والإعدادات والأماكن والمكتبة والإعلانات وجولات الرأي وسجلّ «مواسمي» والأرشيف.' }),
+            h('p', { class: 'a-hint', text: 'يُمسح من الموسم السابق: الفرق وأعضاؤها والنتائج والمواعيد والحفظ والأخبار وغرف الفرق وغرفة القادة والتحكيم. تبقى: الحسابات والإعدادات والأماكن والمكتبة والإعلانات وجولات الرأي وسجلّ «مواسمي» والأرشيف.' }),
             h('form', { class: 'a-form a-sd-new', 'aria-label': 'موسم جديد', onsubmit: e => {
               e.preventDefault();
               const c = code.value.trim().toLowerCase();
@@ -5071,8 +5071,10 @@
     if (n.kind === 'judge_assigned') return `اختارتك الإدارة حكمًا في: ${(Array.isArray(d.axes) ? d.axes : []).map(a => ({ hifz: 'الحفظ', fahm: 'الفهم', tatbiq: 'التطبيق' })[a] || a).join('، ')}. افتح «التحكيم» في حسابك.`;
     if (n.kind === 'results_published') return 'أُعلنت النتائج النهائية للمسابقة. افتح حسابك لترى نتيجة فريقك وأسباب الدرجات.';
     if (n.kind === 'announcement') return `إعلان جديد: ${d.title || ''}`;
+    if (n.kind === 'team_chat') return `رسائل جديدة في غرفة ${team}.`;
+    if (n.kind === 'team_chat_report') return `بلاغ جديد عن رسالة في غرفة ${team}. افتح الغرفة للمراجعة.`;
     if (n.kind === 'chat_report') return 'بلاغ جديد عن رسالة في غرفة القادة. افتح «التواصل» للمراجعة.';
-    if (n.kind === 'chat_muted') return `أوقفت الإدارة ${d.where === 'comments' ? 'تعليقاتك ومشاركتك في الغرفة' : 'مشاركتك في غرفة القادة'} ${d.hours ? (d.hours === 24 ? 'يومًا واحدًا' : d.hours === 168 ? 'أسبوعًا' : `${d.hours} ساعة`) : 'حتى إشعار آخر'}، ويمكنك القراءة.`;
+    if (n.kind === 'chat_muted') return `أوقفت الإدارة ${d.where === 'comments' ? 'تعليقاتك ومشاركتك في الغرفة' : 'مشاركتك في غرف المحادثة'} ${d.hours ? (d.hours === 24 ? 'يومًا واحدًا' : d.hours === 168 ? 'أسبوعًا' : `${d.hours} ساعة`) : 'حتى إشعار آخر'}، ويمكنك القراءة.`;
     if (n.kind === 'post_pending') return `خبر جديد من ${d.team_name ? 'فريق «' + d.team_name + '»' : 'قائد فريق'} ينتظر موافقتك: «${d.snippet || ''}». افتح «الأخبار».`;
     if (n.kind === 'post_reviewed') return d.action === 'publish' ? `نُشر خبرك «${d.snippet || ''}» وصار يراه الجميع.`
       : d.action === 'reject' ? `أعاد المشرف خبرك «${d.snippet || ''}» للتعديل${d.note ? ': ' + d.note : '.'}` : `أخفى المشرف خبرك «${d.snippet || ''}».`;
@@ -5578,7 +5580,8 @@
     else if (A.tab === 'comms') {
       if (!A.ann) { A.ann = announceDesk('aann'); A.ann.start(); }
       if (!A.chat) { A.chat = chatRoom(true, 'achat'); A.chat.start(); }
-      panel.append(A.ann.el, A.chat.el);
+      if (!A.tcd) { A.tcd = teamRoomsDesk(); A.tcd.start(); }
+      panel.append(A.ann.el, A.tcd.el, A.chat.el);
     }
     else if (A.tab === 'projects') {
       if (!A.proj) { A.proj = projectsDesk(true, 'aprj'); A.proj.start(); }
@@ -6732,6 +6735,334 @@
     return { el, start: async () => { paint(); await loadUnread(); paintHead(); if (admin) { await loadMutes(); paintMutes(); } } };
   }
 
+  /* ------------------------------------------------------------------ THE TEAM'S ROOM (migration 0039) */
+  // One supervised room per team: text, pictures (drawn again, no EXIF), our own stickers and voice notes up to a minute.
+  // The leader, the members and the admin write; linked parents read; a member writes once a guardian's consent is recorded.
+  // Everyone may report; the leader hides; the admin also shows again, mutes and switches kinds off. Files sit in a private bucket.
+  // It polls only while it is open, and redraws only the messages that changed (so a voice note keeps playing).
+  const TC_BUCKET = 'yanabee-chat', TC_MS = 6000, TC_VOICE_MAX = 60;
+  const TC_ROLE = { leader: 'القائد', admin: 'الإدارة' };
+  const TC_ERR = { contact_not_allowed: 'لا تُكتب أرقام الهواتف ولا البريد في غرفة الفريق. احذفها ثم أرسل.', too_fast: 'أرسلت رسالة قبل لحظة. انتظر ثانيتين ثم أرسل.',
+    too_many: 'أرسلت رسائل كثيرة اليوم. أكمل غدًا إن شاء الله.', chat_muted: 'أوقفت الإدارة مشاركتك مؤقتًا؛ يمكنك القراءة فقط.', chat_closed: 'أغلقت الإدارة الكتابة في غرف الفرق الآن؛ يمكنك القراءة.',
+    consent_needed: 'تكتب هنا بعد تسجيل موافقة ولي أمرك. يمكنك القراءة الآن.', kind_off: 'أوقفت الإدارة هذا النوع من الرسائل الآن.', chat_read_only: 'ولي الأمر يقرأ الغرفة ليطمئن، ولا يكتب فيها.',
+    photo_missing: 'لم يكتمل رفع الملف. أعد المحاولة.', bad_photo: 'لم يكتمل رفع الملف. أعد المحاولة.' };
+  const STICKERS = Array.isArray(window.YB_STICKERS) ? window.YB_STICKERS : [];
+  function stickerArt(s) {
+    const box = h('span', { class: 'a-stk-art', 'aria-hidden': 'true' });
+    try {
+      const doc = new DOMParser().parseFromString('<svg xmlns="' + SVGNS + '" viewBox="0 0 96 96">' + s.svg + '</svg>', 'image/svg+xml');
+      box.append(document.importNode(doc.documentElement, true));
+    } catch (e) { /* the words are enough */ }
+    return box;
+  }
+  const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  function voiceType() {
+    if (!window.MediaRecorder || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return '';
+    // AAC first: every phone plays it. Then what the browser has.
+    return ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || '';
+  }
+
+  function teamChat(o) {
+    const fk = o.fk, team = o.teamId;
+    const title = /^فريق\s/.test(o.teamName || '') ? o.teamName : `فريق ${o.teamName || ''}`;
+    const C = { open: false, unread: 0, info: null, rows: new Map(), nodes: new Map(), stop: null, more: false, photo: null, rec: null, voice: null, busy: false, stickers: false };
+    const el = h('section', { class: 'a-card a-chat a-tc', 'data-tchat': team, 'aria-labelledby': fk + '-h' });
+    const head = h('div', { class: 'a-chat-h' });
+    const listEl = h('ol', { class: 'a-chat-l a-tc-l', 'aria-live': 'polite', 'aria-label': `رسائل غرفة ${title}`, tabIndex: 0 });
+    const olderBox = h('div', { class: 'a-tc-older' });
+    const msgEl = h('p', { class: 'a-live-msg', role: 'alert', hidden: true });
+    const foot = h('div', { class: 'a-tc-foot' });
+    const taId = uid('f'), picId = uid('f');
+    const ta = h('textarea', { id: taId, class: 'a-note-in', rows: 1, maxlength: 500, 'data-fk': fk + '-ta', placeholder: 'اكتب لفريقك…' });
+    const focusFk = k => { const f = el.querySelector(`[data-fk="${CSS.escape(k)}"]`); if (f) f.focus({ preventScroll: true }); };
+    const showMsg = t => { msgEl.textContent = t || ''; msgEl.hidden = !t; if (t) say(t); };
+    const atEnd = () => listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 60;
+    const toEnd = () => { listEl.scrollTop = listEl.scrollHeight; };
+
+    /* ---- reading */
+    async function load(before) {
+      const r = await YB.rpc('yb_team_chat', before ? { team_id: team, before } : { team_id: team });
+      if (!r.ok || !r.data) { if (!sessionLost(r)) showMsg(errMsg(r, TC_ERR)); return; }
+      const rows = r.data.messages || [], stick = atEnd() || !listEl.dataset.ready, first = !listEl.dataset.ready, h0 = listEl.scrollHeight;
+      if (before || first) C.more = rows.length === 60;
+      rows.forEach(m => C.rows.set(m.id, m));
+      const was = C.info; C.info = r.data;
+      paintList();
+      if (before) listEl.scrollTop += listEl.scrollHeight - h0; else if (stick) toEnd();
+      listEl.dataset.ready = '1';
+      if (!was || was.block !== C.info.block || was.images !== C.info.images || was.voice !== C.info.voice) paintFoot();
+      const last = rows.length && !before ? rows[rows.length - 1].id : 0;
+      if (last && last !== C.seen) { C.seen = last; YB.rpc('yb_team_chat_seen', { team_id: team, last_id: last }); }
+    }
+    function paintList() {
+      const ids = Array.from(C.rows.keys()).sort((a, b) => a - b);
+      ids.forEach((id, i) => {
+        const m = C.rows.get(id), prev = C.rows.get(ids[i - 1]), sig = JSON.stringify(m), old = C.nodes.get(id);
+        if (!old || old.sig !== sig) {
+          const n = item(m);
+          if (old) old.n.replaceWith(n); else { const next = ids.slice(i + 1).map(x => C.nodes.get(x)).find(Boolean); listEl.insertBefore(n, next ? next.n : null); }
+          C.nodes.set(id, { n, sig });
+        }
+        // the name once for messages that follow each other
+        C.nodes.get(id).n.classList.toggle('cont', !!prev && prev.author_name === m.author_name && prev.mine === m.mine && Date.parse(m.created_at) - Date.parse(prev.created_at) < 300000);
+      });
+      const none = listEl.querySelector('.a-empty');
+      if (!ids.length && !none) listEl.append(h('li', { class: 'a-empty', text: 'لا رسائل بعد. ابدأ بالسلام.' }));
+      if (ids.length && none) none.remove();
+      put(olderBox, C.more ? btn('رسائل أقدم', 'chevron-up', 'btn-ghost', () => load(ids[0]), { 'data-fk': fk + '-older' }) : null);
+    }
+    async function act(name, args, done) {
+      const r = await YB.rpc(name, args);
+      if (!r.ok) { if (!sessionLost(r)) showMsg(errMsg(r, TC_ERR)); return false; }
+      showMsg('');
+      if (done) say(done);
+      if (args.message_id && C.rows.has(args.message_id)) {   // an older message is not in the next poll: show what changed now
+        const m = Object.assign({}, C.rows.get(args.message_id));
+        if (name === 'yb_team_chat_report') m.reported = true;
+        if (name === 'yb_team_chat_resolve') m.reports = 0;
+        if (name === 'yb_team_chat_mute') m.author_muted = true;
+        if (name === 'yb_team_chat_hide') { m.hidden = args.hide; m.by_author = m.mine; if (C.info.role === 'admin') m.reports = 0; else { m.body = null; m.path = null; m.sticker = null; } }
+        C.rows.set(m.id, m); paintList();
+      }
+      await load();
+      return true;
+    }
+    function content(m) {
+      if (m.hidden && !m.body && !m.path && !m.sticker) return h('p', { class: 'a-hint', text: m.by_author ? 'سُحبت هذه الرسالة.' : 'أُخفيت هذه الرسالة.' });
+      const txt = m.body ? h('p', { class: 'a-chat-b', text: m.body }) : null;
+      if (m.kind === 'sticker') {
+        const s = STICKERS.find(x => x.k === m.sticker);
+        return h('div', { class: 'a-stk', 'data-sticker': m.sticker }, s ? stickerArt(s) : null, h('b', { text: s ? s.t : 'ملصق' }));
+      }
+      if (m.kind === 'image') {
+        const b = h('button', { type: 'button', class: 'a-tc-img', 'aria-expanded': 'false', 'aria-label': `صورة من ${m.mine ? 'إرسالك' : m.author_name}. اضغط لتكبيرها`,
+          onclick: () => { const on = b.classList.toggle('big'); b.setAttribute('aria-expanded', String(on)); } }, icon('image'));
+        photoUrls([m.path], TC_BUCKET).then(u => {
+          if (!u[m.path]) return;
+          const end = atEnd();
+          put(b, h('img', { src: u[m.path], alt: '', decoding: 'async', onload: () => { if (end) toEnd(); } }));
+        });
+        return [b, txt];
+      }
+      if (m.kind === 'voice') {
+        const box = h('div', { class: 'a-tc-voice' });
+        box.append(btn(`رسالة صوتية ${clock(m.secs || 0)}`, 'mic', 'btn-ghost', async () => {
+          const u = (await photoUrls([m.path], TC_BUCKET))[m.path];
+          if (!u) return showMsg('تعذّر فتح الرسالة الصوتية الآن. أعد المحاولة.');
+          const a = h('audio', { controls: true, src: u, 'aria-label': `رسالة صوتية، ${m.secs} ثانية` });
+          put(box, a, h('small', { class: 'a-hint', text: clock(m.secs || 0) }));
+          const p = a.play(); if (p && p.catch) p.catch(() => {});
+        }, { 'data-fk': 'tcv-' + m.id }));
+        return box;
+      }
+      return txt;
+    }
+    function item(m) {
+      const acts = [], role = C.info ? C.info.role : '', admin = role === 'admin';
+      if (!m.mine && !m.hidden && !admin) acts.push(m.reported ? chip('بلّغتَ عنها', 'muted')
+        : armed(btn('بلّغ الإدارة', 'flag', 'btn-ghost', null, { 'data-fk': 'tcrep-' + m.id }), 'اضغط مرة أخرى للتبليغ', () => act('yb_team_chat_report', { message_id: m.id }, 'وصل البلاغ. شكرًا لحرصك.')));
+      if (!m.hidden && !admin && m.mine) acts.push(armed(btn('اسحب رسالتي', 'trash', 'btn-ghost', null, { 'data-fk': 'tcown-' + m.id }), 'اضغط مرة أخرى للسحب', () => act('yb_team_chat_hide', { message_id: m.id, hide: true }, 'سُحبت الرسالة.')));
+      if (!m.hidden && !m.mine && role === 'leader' && m.author_role !== 'admin') acts.push(armed(btn('أخفها عن الفريق', 'x', 'btn-ghost', null, { 'data-fk': 'tchide-' + m.id }), 'اضغط مرة أخرى للإخفاء', () => act('yb_team_chat_hide', { message_id: m.id, hide: true }, 'أُخفيت الرسالة.')));
+      if (admin) {
+        acts.push(btn(m.hidden ? 'أظهرها' : 'أخفها', m.hidden ? 'eye' : 'x', 'btn-ghost', () => act('yb_team_chat_hide', { message_id: m.id, hide: !m.hidden }, m.hidden ? 'أُظهرت الرسالة.' : 'أُخفيت الرسالة.'), { 'data-fk': 'tchide-' + m.id }));
+        if (m.reports) acts.push(btn('أغلق البلاغ', 'check', 'btn-ghost', () => act('yb_team_chat_resolve', { message_id: m.id }, 'أُغلق البلاغ.'), { 'data-fk': 'tcres-' + m.id }));
+        if (m.author_role !== 'admin') {
+          if (m.author_muted) acts.push(chip('موقوف', 'sun'));
+          else {
+            const sel = h('select', { class: 'a-select a-chat-mute', 'aria-label': `مدة إيقاف ${m.author_name}`, 'data-fk': 'tcmsel-' + m.id }, [['24', 'يومًا'], ['168', 'أسبوعًا'], ['', 'حتى إشعار آخر']].map(([v, t]) => h('option', { value: v, text: t })));
+            acts.push(sel, btn('أوقف مشاركته', 'lock', 'btn-ghost', () => { const hrs = sel.value === '' ? null : Number(sel.value); act('yb_team_chat_mute', { message_id: m.id, hours: hrs }, `أُوقفت مشاركة ${m.author_name} ${muteText(hrs)}.`); }, { 'data-fk': 'tcmute-' + m.id }));
+          }
+        }
+      }
+      return h('li', { class: 'a-chat-i' + (m.mine ? ' mine' : '') + (m.hidden ? ' hid' : '') + (m.kind === 'sticker' ? ' stk' : ''), 'data-msg': m.id, 'data-kind': m.kind },
+        h('div', { class: 'a-chat-top' }, h('b', { text: m.mine ? 'أنت' : m.author_name }), TC_ROLE[m.author_role] ? chip(TC_ROLE[m.author_role], m.author_role === 'admin' ? 'ok' : 'brand') : null),
+        content(m),
+        m.hidden && admin ? h('small', { class: 'a-hint', text: m.by_author ? 'سحبها كاتبها' : 'مخفية عن الغرفة' }) : null,
+        h('div', { class: 'a-tc-meta' }, h('small', { class: 'a-hint', text: hm(m.created_at) }), m.reports ? chip(`${m.reports} بلاغ`, 'bad') : null,
+          acts.length ? h('details', { class: 'a-tc-more' }, h('summary', { 'aria-label': 'خيارات الرسالة', 'data-fk': 'tcm-' + m.id, text: '⋯' }), h('div', { class: 'a-chat-acts' }, acts)) : null));
+    }
+
+    /* ---- writing */
+    // sends one message; false when it did not go
+    async function post(args) {
+      const r = await YB.rpc('yb_team_chat_post', Object.assign({ team_id: team }, args));
+      if (!r.ok) { if (!sessionLost(r)) showMsg(errMsg(r, TC_ERR)); return false; }
+      showMsg('');
+      await load(); toEnd();
+      return true;
+    }
+    async function sendFile(blob, ext, type, args) {
+      const path = `${team}/${S.uid}/${newId()}.${ext}`;
+      const u = await YB.upload(TC_BUCKET, path, blob, type);
+      if (!u.ok) { if (!sessionLost(u)) showMsg(errMsg(u, TC_ERR)); return false; }
+      if (await post(Object.assign({ path }, args))) return true;
+      YB.removeFiles(TC_BUCKET, [path]);
+      return false;
+    }
+    async function once(run) {   // one send at a time
+      if (C.busy) return;
+      C.busy = true; foot.setAttribute('aria-busy', 'true');
+      foot.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      try { await run(); } catch (e) { showMsg(errMsg(e, TC_ERR)); }
+      C.busy = false; foot.removeAttribute('aria-busy');
+      if (C.open) paintFoot();
+    }
+    const dropPhoto = () => { if (C.photo) URL.revokeObjectURL(C.photo.url); C.photo = null; };
+    const dropVoice = () => { if (C.voice) URL.revokeObjectURL(C.voice.url); C.voice = null; };
+    function stopRec(keep) {
+      const R = C.rec; if (!R) return;
+      C.rec = null; clearInterval(R.timer); R.keep = keep;
+      if (R.mr.state !== 'inactive') R.mr.stop();
+      R.stream.getTracks().forEach(t => t.stop());
+    }
+    async function startRec() {
+      const type = voiceType();
+      if (!type) return showMsg('هذا المتصفح لا يسجّل الصوت. جرّب متصفحًا أحدث.');
+      showMsg('');
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) {
+        return showMsg('لم نصل إلى الميكروفون. اسمح للموقع باستعماله من إعدادات المتصفح ثم أعد المحاولة.');
+      }
+      if (!C.open) { stream.getTracks().forEach(t => t.stop()); return; }
+      const parts = [], R = { stream, t0: Date.now(), mr: new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 32000 }) };
+      R.mr.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
+      R.mr.onstop = () => {
+        const secs = Math.min(TC_VOICE_MAX, Math.round((Date.now() - R.t0) / 1000));
+        if (!R.keep || !C.open) return;
+        if (secs < 1 || !parts.length) { showMsg('التسجيل قصير جدًا. اضغط «صوت» وتكلّم ثم «أوقف».'); return paintFoot(); }
+        const bare = type.split(';')[0], blob = new Blob(parts, { type: bare });
+        C.voice = { blob, secs, type: bare, ext: bare === 'audio/mp4' ? 'm4a' : 'webm', url: URL.createObjectURL(blob) };
+        paintFoot(); focusFk(fk + '-vsend');
+      };
+      R.mr.start();
+      C.rec = R;
+      paintFoot(); focusFk(fk + '-vstop');
+      R.timer = setInterval(() => {
+        const s = (Date.now() - R.t0) / 1000, t = foot.querySelector('[data-rec]');
+        if (t) t.textContent = `${clock(s)} من ${clock(TC_VOICE_MAX)}`;
+        if (s >= TC_VOICE_MAX) stopRec(true);
+      }, 250);
+    }
+    const pick = h('input', { id: picId, type: 'file', accept: 'image/*', class: 'a-tc-file', 'aria-label': 'اختر صورة', tabIndex: -1, 'data-fk': fk + '-file' });
+    pick.addEventListener('change', async () => {
+      const file = pick.files && pick.files[0]; pick.value = '';
+      if (!file) return;
+      try { const blob = await shrinkPhoto(file, 1280); dropPhoto(); C.photo = { blob, url: URL.createObjectURL(blob) }; showMsg(''); } catch (e) { showMsg(YB.errorText(e)); }
+      paintFoot(); focusFk(fk + '-ta');
+    });
+    const form = h('form', { class: 'a-tc-f', 'aria-label': 'رسالة إلى الفريق' });
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const b = String(ta.value || '').trim();
+      if (!b && !C.photo) { showMsg('اكتب رسالة أولًا.'); return ta.focus(); }
+      once(async () => {
+        const ok = C.photo ? await sendFile(C.photo.blob, 'jpg', 'image/jpeg', { kind: 'image', body: b || null }) : await post({ kind: 'text', body: b });
+        if (ok) { ta.value = ''; dropPhoto(); }
+      }).then(() => ta.focus());
+    });
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } });
+    function paintFoot() {
+      const i = C.info;
+      if (!i) return put(foot);
+      if (i.block) { stopRec(false); dropVoice(); dropPhoto(); return put(foot, h('p', { class: 'a-note', 'data-tc-block': i.block, text: TC_ERR[i.block] || YB.errorText(i.block) })); }
+      if (C.rec) return put(foot, h('div', { class: 'a-tc-rec', role: 'group', 'aria-label': 'تسجيل صوتي' }, h('span', { class: 'a-tc-dot', 'aria-hidden': 'true' }), h('b', { text: 'نسجّل الآن' }), h('span', { 'data-rec': '', text: `0:00 من ${clock(TC_VOICE_MAX)}` }),
+        btn('أوقف', 'check', 'btn-primary', () => stopRec(true), { 'data-fk': fk + '-vstop' }), btn('إلغاء', 'x', 'btn-ghost', () => { stopRec(false); paintFoot(); }, { 'data-fk': fk + '-vcancel' })));
+      if (C.voice) return put(foot, h('div', { class: 'a-tc-rec', role: 'group', 'aria-label': 'رسالتك الصوتية' }, h('audio', { controls: true, src: C.voice.url, 'aria-label': 'استمع قبل الإرسال' }), h('span', { text: clock(C.voice.secs) }),
+        btn('أرسل الصوت', 'send', 'btn-primary', () => once(async () => { const v = C.voice; if (await sendFile(v.blob, v.ext, v.type, { kind: 'voice', secs: v.secs })) dropVoice(); }), { 'data-fk': fk + '-vsend' }),
+        btn('احذفه', 'trash', 'btn-ghost', () => { dropVoice(); paintFoot(); }, { 'data-fk': fk + '-vdrop' })));
+      put(form,
+        C.photo ? h('div', { class: 'a-tc-pre' }, h('img', { src: C.photo.url, alt: 'الصورة التي سترسلها' }), h('span', { class: 'a-hint', text: 'اكتب معها كلمة إن أحببت.' }), btn('احذف الصورة', 'x', 'btn-ghost', () => { dropPhoto(); paintFoot(); }, { 'data-fk': fk + '-pdrop' })) : null,
+        h('label', { for: taId, class: 'sr-only', text: 'رسالتك إلى الفريق' }),
+        h('div', { class: 'a-tc-row' }, ta, h('button', { type: 'submit', class: 'btn btn-primary btn-sm', 'data-fk': fk + '-send' }, icon('send'), h('span', { text: 'أرسل' }))),
+        h('div', { class: 'a-tc-tools' },
+          i.images ? btn('صورة', 'image', 'btn-ghost', () => pick.click(), { 'data-fk': fk + '-pic' }) : null, i.images ? pick : null,
+          STICKERS.length ? btn('ملصق', 'star', 'btn-ghost', () => { C.stickers = !C.stickers; paintFoot(); focusFk(fk + '-stk'); }, { 'data-fk': fk + '-stk', 'aria-expanded': String(C.stickers) }) : null,
+          i.voice && voiceType() ? btn('صوت', 'mic', 'btn-ghost', startRec, { 'data-fk': fk + '-mic' }) : null),
+        C.stickers ? h('ul', { class: 'a-stk-grid', 'aria-label': 'الملصقات' }, STICKERS.map(s => h('li', {}, h('button', { type: 'button', class: 'a-stk', 'data-fk': `${fk}-s-${s.k}`,
+          onclick: () => once(async () => { if (await post({ kind: 'sticker', sticker: s.k })) C.stickers = false; }) }, stickerArt(s), h('b', { text: s.t }))))) : null);
+      put(foot, form, h('small', { class: 'a-hint', text: 'لا ترسل أرقام هواتف، ولا صورة أحد إلا بإذنه. القائد وأولياء الأمور والإدارة يرون هذه الغرفة.' }));
+    }
+
+    /* ---- the card */
+    function halt() {
+      if (C.stop) { C.stop(); C.stop = null; }
+      stopRec(false); dropVoice(); dropPhoto();
+      if (S.stopTeam === halt) S.stopTeam = null;
+    }
+    function openRoom(on) {
+      if (on && S.stopTeam) S.stopTeam();
+      if (!on) halt();
+      C.open = on;
+      if (on) { C.unread = 0; S.stopTeam = () => { S.stopTeam = null; C.open = false; halt(); paint(); }; }
+      else S.stopTeam = null;
+      paint();
+      if (on) { C.stop = YB.poll(() => load(), TC_MS); listEl.focus({ preventScroll: true }); } else focusFk(fk + '-open');
+    }
+    function paint() {
+      put(head, h('h3', { id: fk + '-h' }, icon('message'), h('span', { text: `غرفة ${title}` })),
+        C.unread && !C.open ? chip(`${C.unread} ${C.unread === 1 ? 'رسالة جديدة' : 'رسائل جديدة'}`, 'ok') : null,
+        btn(C.open ? 'أغلق الغرفة' : 'افتح الغرفة', C.open ? 'x' : 'arrow-left', C.open ? 'btn-ghost' : 'btn-primary', () => openRoom(!C.open), { 'data-fk': fk + '-open', 'aria-expanded': String(C.open) }));
+      put(el, head, C.open ? null : h('p', { class: 'a-lead', text: o.lead || 'مكان الفريق للكلام والصور والملصقات والرسائل الصوتية.' }), ...(C.open ? [olderBox, listEl, msgEl, foot] : []));
+      if (C.open) paintFoot();
+    }
+    el.hidden = true;
+    return { el, team, open: () => openRoom(true), close: halt, start: async () => {
+      const r = await YB.rpc('yb_team_chat_unread', { team_id: team });
+      if (!r.ok) return;   // the rooms are not on the server yet: no card, no menu entry
+      C.unread = Number(r.data) || 0;
+      paint(); el.hidden = false;
+    } };
+  }
+  const chatGroup = rooms => ({ key: 'tchat', label: 'غرفة الفريق', icon: 'message', one: true, nodes: rooms.map(r => r.el) });
+
+  // the admin: the switches, every team's room, the cleaning
+  function teamRoomsDesk() {
+    const D = { data: null, room: null, id: null };
+    const el = h('section', { class: 'a-card a-tcd', 'data-tchat-desk': '', hidden: true, 'aria-labelledby': 'tcd-h' });
+    const holder = h('div', { class: 'a-tcd-room' });
+    const msg = h('p', { class: 'a-live-msg', role: 'alert', hidden: true });
+    const fail = r => { if (sessionLost(r)) return; msg.textContent = errMsg(r, TC_ERR); msg.hidden = false; };
+    async function load(p) {
+      const r = await YB.rpc('yb_team_chat_desk', p ? { p } : {});
+      if (!r.ok) { if (D.data) fail(r); return false; }
+      msg.hidden = true; D.data = r.data; return true;
+    }
+    async function openRoom(x) {
+      if (D.room) D.room.close();
+      D.id = x.team_id;
+      D.room = teamChat({ teamId: x.team_id, teamName: x.team, fk: 'atc' });
+      put(holder, D.room.el);
+      paint();
+      await D.room.start(); D.room.open();
+      holder.scrollIntoView({ block: 'nearest' });
+    }
+    function sw(key, label, hint) {
+      const id = uid('f'), cb = h('input', { type: 'checkbox', id, checked: !!D.data[key], 'data-fk': 'tcd-' + key });
+      cb.addEventListener('change', async () => { cb.disabled = true; if (await load({ [key]: cb.checked })) say('حُفظ.'); paint(); const f = el.querySelector(`[data-fk="tcd-${key}"]`); if (f) f.focus({ preventScroll: true }); });
+      return h('label', { class: 'a-tcd-sw', for: id }, cb, h('span', {}, h('b', { text: label }), h('small', { class: 'a-hint', text: hint })));
+    }
+    function paint() {
+      const d = D.data, rooms = (d.rooms || []).slice().sort((a, b) => (b.reports - a.reports) || String(b.last_at || '').localeCompare(String(a.last_at || '')));
+      put(el, h('h3', { id: 'tcd-h' }, icon('message'), h('span', { text: 'غرف الفرق' })),
+        h('p', { class: 'a-lead', text: 'غرفة لكل فريق: القائد والأعضاء يكتبون، وأولياء الأمور يقرؤون، وأنت ترى كل شيء. لا محادثات خاصة بين شخصين.' }), msg,
+        h('div', { class: 'a-tcd-sws' }, sw('open', 'الكتابة مفتوحة', 'أغلقها فيبقى الكلام السابق للقراءة.'), sw('images', 'الصور', 'إرسال الصور في الغرف.'), sw('voice', 'الرسائل الصوتية', 'حتى دقيقة لكل رسالة.')),
+        rooms.length ? h('ul', { class: 'a-tcd-l' }, rooms.map(x => h('li', { 'data-room': x.team_id }, h('div', {}, h('b', { text: x.team }), h('small', { class: 'a-hint', text: x.messages ? `${x.messages} رسالة · آخرها ${hm(x.last_at)}` : 'لا رسائل بعد' })),
+          x.reports ? chip(`${x.reports} بلاغ`, 'bad') : null, btn(D.id === x.team_id ? 'مفتوحة أدناه' : 'افتح', 'eye', 'btn-ghost', () => openRoom(x), { 'data-fk': 'tcd-o-' + x.team_id })))) : h('p', { class: 'a-empty', text: 'لا فرق بعد.' }),
+        holder,
+        h('div', { class: 'a-actions' }, armed(btn('احذف ما مضى عليه 180 يومًا', 'trash', 'btn-ghost', null, { 'data-fk': 'tcd-purge' }), 'اضغط مرة أخرى للحذف', async () => {
+          const f = await YB.rpc('yb_team_chat_old_files', {});
+          if (!f.ok) return fail(f);
+          const paths = Array.isArray(f.data) ? f.data : [];
+          for (let i = 0; i < paths.length; i += 100) { const x = await YB.removeFiles(TC_BUCKET, paths.slice(i, i + 100)); if (!x.ok) return fail(x); }
+          const r = await YB.rpc('yb_team_chat_purge', {});
+          if (!r.ok) return fail(r);
+          await load(); paint();
+          say(`حُذفت ${Number(r.data) || 0} رسالة و${paths.length} ملفًا.`);
+        })));
+    }
+    return { el, start: async () => { if (await load()) { paint(); el.hidden = false; } } };
+  }
+
   /* ------------------------------------------------------------------ PROJECTS AND INITIATIVES (migration 0008) */
   // f-apply: each team applies the values of the surah in the family, the neighbourhood or the school, and documents it.
   // The leader sends a short card (c-card cd1 / cd5) with up to 6 photos; the projects officer accepts it, returns it with a note,
@@ -7456,6 +7787,7 @@
     L.boxes.marks = h('section', { class: 'a-card', 'aria-labelledby': 'l-marks-h', 'data-marks': '', hidden: true });
     L.subs = leaderSubs({ id: t.team_id, name: t.team_name, status: t.status }, 'lsub');
     if (!L.chat) { L.chat = chatRoom(false, 'lchat'); L.chat.start(); }
+    if (!L.tchat || L.tchat.team !== t.team_id) { L.tchat = teamChat({ teamId: t.team_id, teamName: t.team_name, fk: 'tchat' }); L.tchat.start(); }
     L.hero = heroCard({ name: S.me && S.me.full_name, sub: `قائد ${/^فريق\s/.test(t.team_name) ? '' : 'فريق '}${t.team_name}`, teamId: t.team_id, teamName: t.team_name, actions: [
       ['الأعضاء', 'users', () => goCard(L.boxes.roster), 'roster'], ['رمز الانضمام', 'send', () => goCard(L.boxes.code), 'code'],
       ['قيادتي', 'flag', () => goSec('lead'), 'lead'], ['اكتب خبرًا', 'megaphone', () => goSec('feed'), 'feed'], ['المشاريع', 'image', () => goSec('projects'), 'projects']] });
@@ -7480,6 +7812,7 @@
       { key: 'lead', label: 'قيادتي', icon: 'flag', nodes: [themeCard(), adminTasksCard(t.team_id), L.mf, L.att, L.tmsg, notebookCard(t.team_id), L.lw, pactCard(t.team_id), L.init, L.sum, raceCard(t.team_id), certCard(false), teamReportCard(t.team_id),
         h('details', { class: 'a-card a-fold', 'data-lead-more': '', open: !!mine.get().meet }, h('summary', { 'data-fk': 'lead-more', text: 'أدوات اللقاء والورشة (مؤقّت اللقاء الأسبوعي، وأنشطة «الفعل لا القول»)' }), h('div', { class: 'a-fold-b' }, meetingCard(), workshopCard()))] },
       { key: 'players', label: 'لاعبون يبحثون عن فريق', icon: 'users', one: true, nodes: [poolCard('pool')] },
+      chatGroup([L.tchat]),
       { key: 'room', label: 'غرفة القادة', icon: 'bell', one: true, nodes: [L.chat.el] },
       { key: 'guide', label: 'المسابقة والنقاط', icon: 'route', nodes: [journeyCard(), (L.points = pointsCard()), honorsCard(), toolsCard(true)] },
       libraryGroup(), adsGroup()]);
@@ -7862,6 +8195,7 @@
     const mHero = heroCard({ name: profile.full_name, sub: `عضو في ${/^فريق\s/.test(row.team_name) ? '' : 'فريق '}${row.team_name}`, teamId: row.team_id, teamName: row.team_name, actions: [
       ['رحلتي', 'route', () => goSec('journey'), 'journey'], ['مباريات فريقي', 'trophy', () => goSec('matches'), 'matches'], ['الأخبار', 'megaphone', () => goSec('feed'), 'feed'], ['أعضاء فريقي', 'users', () => goSec('team'), 'team']] });
     const mStaff = staffCard(row.team_id), mRun = runCard(row.team_id, row.team_name), mPulse = pulseCard(), mPoints = pointsCard(), mOpp = oppCard(row.team_id, row.team_name), mChs = chessCard(row.team_id, row.team_name), mHft = hifzTeamCard(row.team_id), mCal = calCard({ teamId: row.team_id, teamName: row.team_name, teamStatus: row.status });
+    const mChat = teamChat({ teamId: row.team_id, teamName: row.team_name, fk: 'tchat' });
     const mBadges = badgesCard({ teamId: row.team_id, teamName: row.team_name, status: row.status, roster: () => ({ members: ro.ok ? roster.length : null, minors: null, got: null }) });
     const mv = [
       announceFeed(),
@@ -7879,6 +8213,7 @@
     dashLayout([
       { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: [mHero, mday, nextCard(memberNext(row, ro.ok ? me : null)), adSlotCard(), feedbackCard(), mySeasonsCard(), programmesCard(), strongMentorCard(), ...(() => { const sc = startCard(); return [sc, myWeekCard(() => !sc.hidden)]; })(), memberTiles(row), mv[2], mStaff, mRun, mOpp, matchStaffCard(row.team_id), mChs, mHft, awardsCard(row.team_id), mBadges, mCal, mv[1], mPulse, mv[0], mv[4]] },
       { key: 'journey', label: 'رحلتي', icon: 'route', nodes: [themeCard(), journeyCard(), pledgeCard(), deedCard(), surahCard(), myMilestonesCard(), myHonoursCard(), attendMineCard(), teamBoardCard(row.team_id), raceCard(row.team_id), mPoints, honorsCard(), certCard(false), toolsCard(false)] },
+      chatGroup([mChat]),
       feedGroup(),
       albumsGroup({}),
       { key: 'matches', label: 'المباريات والمواعيد', icon: 'trophy', one: true, nodes: [mv[5], mv[7], placesCard()] },
@@ -7887,7 +8222,7 @@
       libraryGroup()]);
     startSchedule([box]);
     mday.start();
-    [mHero, mStaff, mRun, mBadges, mPulse, mPoints, mOpp, mChs, mHft, mCal].forEach(x => x.start());
+    [mChat, mHero, mStaff, mRun, mBadges, mPulse, mPoints, mOpp, mChs, mHft, mCal].forEach(x => x.start());
   }
 
   /* ------------------------------------------------------------------ PARENT */
@@ -7918,10 +8253,11 @@
         h('div', { class: 'a-team-top' }, h('div', { class: 'a-team-id' }, teamMark(k.team_id), h('div', {}, h('h3', { text: k.full_name }), h('small', { class: 'a-hint', text: `فريق ${k.team_name}` + (k.team_area ? ` · ${k.team_area}` : '') }))), statusChip(k.team_status)),
         consentBlock(k.consent_status)));
     });
-    const seen = {};
+    const seen = {}, rooms = [];
     kids.forEach(k => {
       if (seen[k.team_id]) return;
       seen[k.team_id] = 1;
+      rooms.push(teamChat({ teamId: k.team_id, teamName: k.team_name, fk: 'tchat' + rooms.length, lead: 'ترى هنا ما يكتبه الفريق لتطمئن. أنت تقرأ ولا تكتب، وتستطيع التبليغ عن أي رسالة.' }));
       const b = scheduleBox({ id: k.team_id, name: k.team_name });
       boxes.push(b);
       games.push(teamDates(k.team_id, k.team_status, false), k.team_status === 'approved' ? teamSubsView(k.team_id, k.team_name) : null, b.node, teamLinksView(k.team_id));
@@ -7930,6 +8266,7 @@
       h('p', { class: 'a-lead', text: 'اطلب من قائد الفريق رمز الفريق، واكتب اسم الطفل كما كتبه في القائمة.' }), joinForm('parent'));
     dashLayout([
       { key: 'home', label: 'نظرة عامة', icon: 'chart', nodes: home },
+      rooms.length ? chatGroup(rooms) : null,
       feedGroup(),
       albumsGroup({}),
       { key: 'judge', label: 'التحكيم', icon: 'scale', one: true, nodes: [jd.el] },
@@ -7938,6 +8275,7 @@
       { key: 'guide', label: 'المسابقة والنقاط', icon: 'route', nodes: [journeyCard(), pPoints, honorsCard(), kids.length ? certCard(false) : null, toolsCard(false)] },
       libraryGroup(), adsGroup()]);
     startSchedule(boxes);
+    rooms.forEach(r => r.start());
     if (mday) mday.start();
     [pHero, pPulse, pPoints, ...pExtra].forEach(x => x.start());
   }
@@ -8007,7 +8345,7 @@
     paint();
     return box;
   }
-  const NOTE_GROUPS = [['matches', 'المباريات والنتائج والمواعيد'], ['projects', 'المشاريع والمبادرات'], ['announcements', 'الإعلانات'], ['feed', 'الأخبار والتعليقات على منشوراتي']];
+  const NOTE_GROUPS = [['matches', 'المباريات والنتائج والمواعيد'], ['projects', 'المشاريع والمبادرات'], ['announcements', 'الإعلانات'], ['feed', 'الأخبار والتعليقات على منشوراتي'], ['chat', 'غرفة الفريق']];
   const SIZES = { m: 'عادي', l: 'كبير', xl: 'أكبر' };
   const THEMES = { auto: 'مثل جهازي', light: 'فاتح', dark: 'داكن' };
   const POST_ERR = { too_fast: 'نشرت قبل لحظات. انتظر قليلًا ثم انشر.', too_many: 'لديك خمسة أخبار تنتظر موافقة المشرف. انتظر حتى يراجعها.',
@@ -9721,6 +10059,7 @@
     stopPoll();
     if (S.stopInbox) { S.stopInbox(); S.stopInbox = null; }
     if (S.stopChat) S.stopChat();
+    if (S.stopTeam) S.stopTeam();
     if (S.dashObs) { S.dashObs.disconnect(); S.dashObs = null; }
     if (S.dashMo) { S.dashMo.disconnect(); S.dashMo = null; }
     if (S.mdays) { Object.values(S.mdays).forEach(f => f()); S.mdays = null; }

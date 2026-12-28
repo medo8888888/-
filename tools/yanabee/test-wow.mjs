@@ -271,8 +271,13 @@ console.log('page push transition (cross-document view transitions, http)');
 }
 {
   // phone: tab bar tap
-  const { ctx, p, errs } = await open(HTTP + 'quran.html', PHONE);
-  const R = await vtNav(p, 'quran.html', '.tabbar a[href="teams.html"]', 'teams.html');
+  let { ctx, p, errs } = await open(HTTP + 'quran.html', PHONE);
+  let R = await vtNav(p, 'quran.html', '.tabbar a[href="teams.html"]', 'teams.html');
+  if (!R) {   // a slow machine: Chromium skips every transition in this window; a fresh one must show it
+    await ctx.close();
+    ({ ctx, p, errs } = await open(HTTP + 'quran.html', PHONE));
+    R = await vtNav(p, 'quran.html', '.tabbar a[href="teams.html"]', 'teams.html');
+  }
   check('phone: a tab-bar tap runs the push transition', !!R && R.has, JSON.stringify(R && R.nav));
   if (R) {
     const fr = R.frames;

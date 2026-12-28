@@ -17,7 +17,7 @@ PAGE = 'account.html'
 ICON_NAMES = ['user', 'users', 'user-check', 'shield', 'lock', 'check', 'x', 'trash', 'printer', 'file-text', 'alert', 'chart',
               'calendar', 'clock', 'trophy', 'search', 'chevron-down', 'arrow-left', 'eye', 'flag', 'repeat', 'send', 'award',
               'hand-heart', 'star', 'landmark', 'bell', 'route', 'image', 'scale', 'megaphone', 'message', 'pin', 'sparkles',
-              'grid', 'download', 'home', 'plus-square', 'map', 'share', 'book-open', 'chevron-up']
+              'grid', 'download', 'home', 'plus-square', 'map', 'share', 'book-open', 'chevron-up', 'mic']
 
 
 def txt(s):
@@ -75,5 +75,5 @@ def build():
 </section>'''
     page(PAGE, PAGE_LABEL[PAGE], body, 'الدخول وإنشاء حساب في مسابقة ينابيع، وشاشة لكل دور: قائد الفريق والعضو وولي الأمر، وتجربة بحسابات وهمية.',
          css=('css/comp.css', 'css/account.css', 'css/dash-fx.css'),
-         js=('js/yb-demo.js', 'js/yb-config.js', 'js/yb-api.js', 'js/tournament-engine.js', 'js/yb-checklist.js', 'js/xlsx-lite.js', 'js/dash-fx.js', 'js/account.js'))
+         js=('js/yb-demo.js', 'js/yb-config.js', 'js/yb-api.js', 'js/tournament-engine.js', 'js/yb-checklist.js', 'js/xlsx-lite.js', 'js/dash-fx.js', 'js/chat-stickers.js', 'js/account.js'))
     return PAGE

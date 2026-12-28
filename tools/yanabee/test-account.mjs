@@ -94,6 +94,67 @@ class Fake {
     if (t.status === 'submitted') this.notify([...this.profiles.filter(p => p.role === 'admin').map(p => p.id), ...this.officers.filter(o => o.competition === 'registration').map(o => o.user_id)], 'team_submitted', { team_id: t.id, team_name: t.name });
     if (t.status === 'approved') this.notify([...this.members.filter(m => m.team_id === t.id && !m.is_leader).map(m => m.user_id), ...this.links.filter(l => this.members.find(m => m.id === l.member_id && m.team_id === t.id)).map(l => l.parent_id)], 'team_approved', { team_id: t.id, team_name: t.name });
   }
+  /* ---- the team rooms (migration 0039); off unless a test sets c39 ---- */
+  c39init() { if (!this.tc) this.tc = { conf: { open: true, images: true, voice: true }, msgs: [], reports: [], files: new Map(), seen: new Map() }; return this.tc; }
+  c39role(t, c) {
+    if (!c.uid) return null;
+    if (c.role === 'admin') return 'admin';
+    if (this.teams.some(x => x.id === t && x.leader_id === c.uid)) return 'leader';
+    if (this.members.some(m => m.team_id === t && m.user_id === c.uid)) return 'member';
+    return this.links.some(l => l.parent_id === c.uid && this.members.some(m => m.id === l.member_id && m.team_id === t)) ? 'parent' : null;
+  }
+  c39block(t, kind, c) {
+    const T = this.c39init(), r = this.c39role(t, c), mu = this.mutes.get(c.uid);
+    if (r === 'admin') return null;
+    if (r === 'parent') return 'chat_read_only';
+    if (!T.conf.open) return 'chat_closed';
+    if (mu && (mu.until === null || mu.until > Date.now())) return 'chat_muted';
+    if (r === 'member' && !this.members.some(m => m.team_id === t && m.user_id === c.uid && m.consent_status === 'received')) return 'consent_needed';
+    return (kind === 'image' && !T.conf.images) || (kind === 'voice' && !T.conf.voice) ? 'kind_off' : null;
+  }
+  c39rpc(name, b, c) {
+    if (!this.c39) return err(404, 'PGRST202', 'Could not find the function public.' + name);
+    const T = this.c39init(), ok = d => ({ status: 200, body: d }), no = error => ok({ ok: false, error }), raise = () => err(403, '42501', 'permission_denied'), admin = c.role === 'admin';
+    const count = t => T.msgs.filter(m => m.team_id === t), open = id => T.reports.filter(r => r.id === id && !r.done).length;
+    if (/_(desk|purge|old_files|resolve|mute)$/.test(name) && !admin) return raise();
+    if (name === 'yb_team_chat_desk') {
+      if (b.p) Object.assign(T.conf, b.p);
+      return ok({ ok: true, ...T.conf, rooms: this.teams.map(t => ({ team_id: t.id, team: t.name, messages: count(t.id).length, last_at: count(t.id).length ? count(t.id).at(-1).created_at : null, reports: count(t.id).reduce((n, m) => n + open(m.id), 0) })) });
+    }
+    if (name === 'yb_team_chat_old_files') return ok([...T.files.keys()].filter(p => !T.msgs.some(m => m.path === p)));
+    if (name === 'yb_team_chat_purge') return ok(0);
+    const m = b.message_id && T.msgs.find(x => x.id === b.message_id), t = m ? m.team_id : b.team_id, role = this.c39role(t, c);
+    if (!role) return raise();
+    if (name === 'yb_team_chat_unread') return ok(count(t).filter(x => !x.hidden && x.author !== c.uid && x.id > (T.seen.get(c.uid + t) || 0)).length);
+    if (name === 'yb_team_chat_seen') { T.seen.set(c.uid + t, b.last_id); return { status: 204 }; }
+    if (name === 'yb_team_chat_report') { T.reports.push({ id: m.id, by: c.uid }); return ok({ ok: true }); }
+    if (name === 'yb_team_chat_resolve') { T.reports.forEach(r => { if (r.id === m.id) r.done = true; }); return ok({ ok: true }); }
+    if (name === 'yb_team_chat_mute') { this.mutes.set(m.author, { until: b.hours === null ? null : Date.now() + b.hours * 3600e3 }); return ok({ ok: true }); }
+    if (name === 'yb_team_chat_hide') {
+      if (!(admin || (b.hide && (m.author === c.uid || role === 'leader')))) return raise();
+      m.hidden = b.hide; m.hidden_by = b.hide ? c.uid : null; return ok({ ok: true });
+    }
+    if (name === 'yb_team_chat_post') {
+      const why = this.c39block(t, b.kind, c); if (why) return no(why);
+      if (b.body && /[0-9]{7,}/.test(b.body.replace(/[\s()+-]/g, ''))) return no('contact_not_allowed');
+      if (b.path && T.files.get(b.path) !== c.uid) return no('photo_missing');
+      const id = T.msgs.length + 1;
+      T.msgs.push({ id, team_id: t, author: c.uid, author_name: this.profiles.find(p => p.id === c.uid).full_name, author_role: role, kind: b.kind, body: b.body || null, sticker: b.sticker || null, path: b.path || null, secs: b.secs || null, created_at: new Date().toISOString(), hidden: false });
+      return ok({ ok: true, id });
+    }
+    const rows = count(t).filter(x => !b.before || x.id < b.before).slice(-60);
+    return ok({ role, block: this.c39block(t, 'text', c), images: !this.c39block(t, 'image', c), voice: !this.c39block(t, 'voice', c), messages: rows.map(x => { const cut = x.hidden && !admin;
+      return { id: x.id, mine: x.author === c.uid, author_name: role === 'parent' && x.author_role === 'member' ? x.author_name.split(' ')[0] : x.author_name, author_role: x.author_role, kind: x.kind, body: cut ? null : x.body, sticker: cut ? null : x.sticker,
+        path: cut ? null : x.path, secs: x.secs, hidden: x.hidden, by_author: x.hidden && x.hidden_by === x.author, created_at: x.created_at, reported: T.reports.some(r => r.id === x.id && r.by === c.uid),
+        reports: admin || (role === 'leader' && x.author !== c.uid) ? open(x.id) : 0, author_muted: admin && this.mutes.has(x.author) }; }) });
+  }
+  c39store(method, p, body, c) {
+    const T = this.c39init(), B = 'yanabee-chat', deny = { status: 400, body: { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' } };
+    if (method === 'POST' && p.startsWith(`object/sign/${B}`)) return { status: 200, body: body.paths.map(x => { const m = T.msgs.find(y => y.path === x); return (m && this.c39role(m.team_id, c) && (!m.hidden || c.role === 'admin')) ? { path: x, signedURL: `/object/sign/${B}/${x}?token=t`, error: null } : { path: x, signedURL: null, error: 'no' }; }) };
+    if (method === 'POST') { const path = p.slice(`object/${B}/`.length), q = path.split('/'); if (q.length !== 3 || q[1] !== c.uid || this.c39block(q[0], /jpg$/.test(path) ? 'image' : 'voice', c)) return deny; T.files.set(path, c.uid); return { status: 200, body: { Key: path } }; }
+    if (method === 'DELETE') { body.prefixes.forEach(x => T.files.delete(x)); return { status: 200, body: [] }; }
+    return deny;
+  }
   /* ---- requests to enter (migration 0037) ---- */
   c37rpc(name, body, c) {
     const E = this.entries, no = error => ({ status: 200, body: { ok: false, error } }), J = e => ({ ref: e.ref_code, team: e.team, area: e.area, status: e.status, note: e.note, created_at: e.created_at, decided_at: null });
@@ -307,6 +368,7 @@ class Fake {
     }
     if (p.includes('yanabee-albums') || p.includes('yanabee-library')) return this.c27store(method, p, body, c);
     if (p.includes('yanabee-ads')) return this.c28store(method, p, body, c);
+    if (p.includes('yanabee-chat')) return this.c39store(method, p, body, c);
     if (p.includes('yanabee-logos')) {   // 0014: <team>/<file>, the team's leader or the admin; signed-in people read
       const LB = 'yanabee-logos', deny = { status: 400, body: { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' } };
       if (!c.uid) return deny;
@@ -1217,6 +1279,7 @@ class Fake {
     const raise = (key, code = 'P0001') => err(code === '42501' ? 403 : 400, code, key);
     if (/^yb_(team_links_set|place_save|place_hide|album_\w+|albums_list|library_save|library_remove)$/.test(name)) return this.c27rpc(name, body || {}, c);
     if (/^yb_entry_(ask|mine|list|decide)$/.test(name)) return this.c37rpc(name, body || {}, c);
+    if (name.startsWith('yb_team_chat')) return this.c39rpc(name, body || {}, c);
     if (/^yb_feedback_(mine|save|open|close|board)$/.test(name)) return this.c32rpc(name, body || {}, c);
     if (/^yb_(my_seasons|season_admin|season_files|season_close|season_start|season_edit)$/.test(name)) return this.c33rpc(name, body || {}, c);
     if (/^yb_(strong_(mine|apply|withdraw|pledge_sign|mentor|mentor_sign|card_save|rating|admin|interview|decide|group_save|group_remove|assign|attend_set|aim_save|project_mine|project_save|projects_list|project_decide)|lead_(mine|noms_mine|nominate|remove|admin|review|eval_save|attend_set|page_save|apply_set|final)|prog_round_(save|status|delete))$/.test(name)) return this.c34rpc(name, body || {}, c);
@@ -2731,7 +2794,7 @@ function project(rows, select) {
 }
 
 /* ================================================================ harness */
-const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM === undefined ? '/opt/pw-browsers/chromium' : (process.env.PW_CHROMIUM || undefined) });
+const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'], executablePath: process.env.PW_CHROMIUM === undefined ? '/opt/pw-browsers/chromium' : (process.env.PW_CHROMIUM || undefined) });
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 const consoleErrors = [];
 const badHosts = new Set();
@@ -3509,7 +3572,7 @@ let memberEmail = 'sara@t.test', parentEmail = 'parent@t.test';
   check('member sees own consent status (received: set by the admin)', /استُلمت موافقة ولي الأمر/.test(mt));
   check('no admin / leader controls on the member screen', !(await M.locator('input[role=switch], form.a-add, button[data-fk=submit], .a-tabs-4').count()));
   const reqs = world.log.filter(l => l.who === world.profileByEmail(memberEmail).id).map(l => l.path.replace('/rest/v1/', ''));
-  check('member screen reads only my_team, my_roster, tournament_state and the own profile (never teams, team_members, profiles list)', reqs.every(r => /^(rpc\/(my_team|join_team|yb_attend_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_journey_me|yb_team_board|yb_my_pledges|yb_week_race|yb_mark_read|yb_my_scores|yb_my_prefs|yb_feed|yb_seek_me|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live|yb_feedback_mine|yb_my_seasons|yb_strong_mine|yb_lead_mine)|my_roster|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(reqs)].join());
+  check('member screen reads only my_team, my_roster, tournament_state and the own profile (never teams, team_members, profiles list)', reqs.every(r => /^(rpc\/(my_team|join_team|yb_attend_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_journey_me|yb_team_board|yb_my_pledges|yb_week_race|yb_mark_read|yb_my_scores|yb_my_prefs|yb_feed|yb_seek_me|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live|yb_feedback_mine|yb_my_seasons|yb_strong_mine|yb_lead_mine|yb_team_chat_unread)|my_roster|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(reqs)].join());
   const tour = await M.locator('.a-sched').innerText();
   check('schedule card shows the empty state before the tournament is published', /لم تُنشر بيانات البطولة بعد/.test(tour));
   // second account tries the same name
@@ -3564,7 +3627,7 @@ let memberEmail = 'sara@t.test', parentEmail = 'parent@t.test';
   const chips = await P.locator('.a-child .a-consent .a-chip').allInnerTexts();
   check('two children: one «استُلمت», one «لم تُستلم بعد»; ONE schedule card for the shared team', chips.some(c => /^استُلمت/.test(c)) && chips.some(c => /لم تُستلم/.test(c)) && (await P.locator('.a-sched').count()) === 1);
   const preqs = world.log.filter(l => l.who === world.profileByEmail(parentEmail).id).map(l => l.path.replace('/rest/v1/', ''));
-  check('parent screen reads only my_children, tournament_state and the own profile', preqs.every(r => /^(rpc\/(link_child|yb_link_requests_mine|yb_attend_mine|yb_survey_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_parent_week|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_child_journey|yb_week_race|yb_mark_read|yb_my_scores|yb_my_judging|yb_my_prefs|yb_feed|yb_guardian_seekers|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live|yb_ads_config|yb_ads_mine|yb_feedback_mine|yb_my_seasons|yb_strong_mine|yb_lead_mine)|my_children|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(preqs)].join());
+  check('parent screen reads only my_children, tournament_state and the own profile', preqs.every(r => /^(rpc\/(link_child|yb_link_requests_mine|yb_attend_mine|yb_survey_mine|yb_notice_state|yb_my_honours|yb_cert_list|yb_parent_week|yb_event_staff_list|yb_theme_get|yb_team_awards|yb_child_journey|yb_week_race|yb_mark_read|yb_my_scores|yb_my_judging|yb_my_prefs|yb_feed|yb_guardian_seekers|yb_team_staff|yb_albums_list|yb_places_list|yb_team_links_get|yb_library_list|yb_ads_live|yb_ads_config|yb_ads_mine|yb_feedback_mine|yb_my_seasons|yb_strong_mine|yb_lead_mine|yb_team_chat_unread)|my_children|tournament_state|profiles|yb_notifications|yb_events|yb_submissions|yb_announcements|yb_match_live|yb_team_style)$/.test(r)), [...new Set(preqs)].join());
   check('parent console clean', P.errs.length === 0, P.errs.join('|'));
   world.P = P;
 }
@@ -7837,7 +7900,7 @@ section('security round 2: local fonts, a shared device and signing out when idl
   check('first visit: «إشعار الخصوصية» asks to read the notice, with the link', /إشعار الخصوصية/.test(await txt(nk)) && (await nk.locator('a[href="privacy.html"]').count()) === 1);
   await nk.locator('[data-fk="nack-ok"]').click();
   await P.waitForFunction(() => document.querySelector('[data-notice-ack]').hidden, null, { timeout: 8000 });
-  check('«قرأته وأوافق» is kept on the account, and the card leaves', fake.acks.get(par.id + '|2026-12-10') !== undefined);
+  check('«قرأته وأوافق» is kept on the account, and the card leaves', fake.acks.get(par.id + '|2026-12-28') !== undefined);
   await P.clock.fastForward('13:30');
   await P.waitForSelector('[data-idle]:not([hidden])', { timeout: 8000 });
   check('after 13 idle minutes a warning says the account signs out in two minutes', /ستخرج تلقائيًا بعد دقيقتين لأن هذا جهاز مشترك/.test(await txt(P.locator('[data-idle]'))));
@@ -8618,6 +8681,116 @@ section('programmes: «المؤمن القوي» and «إعداد القادة»
   await OM.waitForTimeout(400);
   check('on a backend without 0034 «برامج ينابيع» stays hidden (no error)', (await OM.locator('[data-programmes]:not([hidden]), [data-strong-mentor]:not([hidden])').count()) === 0 && OM.errs.length === 0, OM.errs.join('|'));
   await close(OM);
+}
+
+section('the team rooms (0039): text, pictures, stickers and voice notes, supervised');
+{
+  const fake = new Fake(); fake.c39 = true;
+  fake.addUser({ email: 'boss@t.test', name: 'المشرف', role: 'member' }); fake.setAdmin('boss@t.test');
+  for (const [e, n, r] of [['la', 'قائد النور', 'leader'], ['ma', 'سالم أحمد', 'member'], ['mz', 'زيد محمود', 'member'], ['pa', 'ولي سالم', 'parent']]) fake.addUser({ email: e + '@t.test', name: n, role: r });
+  const T = fake.seedTeam({ leaderEmail: 'la@t.test', name: 'النور', status: 'approved', members: [{ name: 'سالم أحمد', age: 13 }, { name: 'زيد محمود', age: 14 }, { name: 'عمر حسن', age: 13 }] });
+  for (const [n, e, k] of [['سالم أحمد', 'ma', 'received'], ['زيد محمود', 'mz', 'pending']]) Object.assign(fake.members.find(m => m.full_name === n), { user_id: fake.profileByEmail(e + '@t.test').id, consent_status: k });
+  fake.links.push({ parent_id: fake.profileByEmail('pa@t.test').id, member_id: fake.members.find(m => m.full_name === 'سالم أحمد').id, created_at: fake.now() });
+  const tc = fake.c39init(), last = () => tc.msgs[tc.msgs.length - 1];
+  const enter = async (who, o = {}) => { const p = await open(fake, { label: 'tc-' + who, ...o }); await settle(p); await signInOk(p, who + '@t.test'); return p; };
+  const room = p => p.locator('[data-tchat]'), wait = (p, n) => p.waitForFunction(k => document.querySelectorAll('[data-tchat] [data-msg]').length === k, n, { timeout: 8000 });
+
+  const M = await enter('ma', { mobile: true });
+  await M.ctx.grantPermissions(['microphone']);
+  await M.locator('[data-fk="tchat-open"]').click();
+  await M.locator('[data-fk="tchat-ta"]').waitFor();
+  check('a member opens «غرفة فريق النور» from their own account, with a menu entry', /غرفة فريق النور/.test(await room(M).innerText()) && (await M.locator('[data-nav="tchat"]').count()) === 1);
+  check('no leaders room for a member', (await M.locator('[data-chat]').count()) === 0);
+  await M.locator('[data-fk="tchat-ta"]').fill('رقمي 0530 517 5431'); await M.locator('[data-fk="tchat-send"]').click();
+  await M.waitForFunction(() => /لا تُكتب أرقام الهواتف/.test(document.querySelector('[data-tchat]').innerText));
+  check('a phone number is refused and the words stay in the box', tc.msgs.length === 0 && /0530/.test(await M.locator('[data-fk="tchat-ta"]').inputValue()));
+  await M.locator('[data-fk="tchat-ta"]').fill('السلام عليكم يا فريق'); await M.locator('[data-fk="tchat-send"]').click(); await wait(M, 1);
+  check('a text is sent and the box is empty again', last().body === 'السلام عليكم يا فريق' && (await M.locator('[data-fk="tchat-ta"]').inputValue()) === '');
+  await M.locator('[data-fk="tchat-stk"]').click();
+  check('twelve stickers, each with its words', (await M.locator('.a-stk-grid .a-stk svg').count()) === 12 && /ما شاء الله/.test(await M.locator('.a-stk-grid').innerText()));
+  await M.locator('[data-fk="tchat-s-ahsant"]').click(); await wait(M, 2);
+  check('a sticker is sent with one press and the tray closes', last().sticker === 'ahsant' && (await M.locator('[data-sticker="ahsant"] svg').count()) === 1 && (await M.locator('.a-stk-grid').count()) === 0);
+  const png = await M.evaluate(() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 900; const g = c.getContext('2d'); g.fillStyle = '#0f766e'; g.fillRect(0, 0, 1600, 900); return c.toDataURL('image/png').split(',')[1]; });
+  await M.locator('[data-fk="tchat-file"]').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await M.locator('.a-tc-pre img').waitFor();
+  check('a picture is shown before it is sent', tc.msgs.length === 2);
+  await M.locator('[data-fk="tchat-ta"]').fill('ملعبنا اليوم'); await M.locator('[data-fk="tchat-send"]').click(); await wait(M, 3);
+  const up = fake.uploads[fake.uploads.length - 1];
+  check('the picture goes to the private bucket as a clean JPEG, in the writer\'s own folder', up.jpeg && !up.exif && last().kind === 'image' && last().body === 'ملعبنا اليوم' && last().path.startsWith(`${T.id}/${fake.profileByEmail('ma@t.test').id}/`));
+  await M.locator('.a-tc-img img').waitFor();
+  await M.locator('.a-tc-img').click();
+  check('a press makes it bigger', (await M.locator('.a-tc-img').getAttribute('aria-expanded')) === 'true');
+  await M.locator('[data-fk="tchat-mic"]').click(); await M.locator('[data-rec]').waitFor(); await M.waitForTimeout(1700);
+  await M.locator('[data-fk="tchat-vstop"]').click(); await M.locator('[data-fk="tchat-vsend"]').waitFor();
+  check('a voice note is heard before it is sent', tc.msgs.length === 3 && (await M.locator('.a-tc-rec audio').count()) === 1);
+  await M.locator('[data-fk="tchat-vsend"]').click(); await wait(M, 4);
+  const v = fake.uploads[fake.uploads.length - 1];
+  check('the voice note is uploaded and sent with its length', last().kind === 'voice' && last().secs >= 1 && last().secs <= 3 && /^audio\/(webm|mp4)$/.test(v.type) && v.size > 200, JSON.stringify([last(), v]));
+  await M.locator('[data-fk="tchat-mic"]').click(); await M.locator('[data-rec]').waitFor(); await M.locator('[data-fk="tchat-vcancel"]').click();
+  check('a recording can be cancelled', (await M.locator('[data-fk="tchat-mic"]').count()) === 1 && tc.msgs.length === 4);
+  check('phone width: no sideways scroll', (await overflow(M)) <= 0);
+  if (process.env.SHOTS) await room(M).screenshot({ path: process.env.SHOTS + '/room-phone.png' });
+  check('member console clean (team room)', M.errs.length === 0, M.errs.join('|'));
+
+  const Z = await enter('mz');
+  await Z.locator('[data-fk="tchat-open"]').click(); await wait(Z, 4);
+  check('a member without a guardian\'s consent reads, and is told why they cannot write', /بعد تسجيل موافقة ولي أمرك/.test(await room(Z).innerText()) && (await Z.locator('[data-fk="tchat-ta"]').count()) === 0);
+  await close(Z);
+
+  const P = await enter('pa');
+  check('the parent sees «4 رسائل جديدة»', /4 رسائل جديدة/.test(await room(P).innerText()));
+  await P.locator('[data-fk="tchat0-open"]').click(); await wait(P, 4);
+  const pt = await room(P).innerText();
+  check('the parent reads only, first names only', /يقرأ الغرفة ليطمئن/.test(pt) && /سالم/.test(pt) && !/سالم أحمد/.test(pt) && (await P.locator('[data-tchat] textarea').count()) === 0);
+  await P.locator('[data-fk="tcm-3"]').click(); await P.locator('[data-fk="tcrep-3"]').click(); await P.locator('[data-fk="tcrep-3"]').click();
+  await P.waitForFunction(() => /بلّغتَ عنها/.test(document.querySelector('[data-tchat]').innerText) || document.querySelector('[data-msg="3"] .a-tc-more:not([open])'));
+  check('and can report', tc.reports.length === 1);
+  await close(P);
+
+  const L = await enter('la');
+  await L.locator('[data-fk="tchat-open"]').click(); await wait(L, 4);
+  check('the leader sees the report on the picture', /1 بلاغ/.test(await L.locator('[data-msg="3"]').innerText()));
+  await L.locator('[data-msg="4"] .a-tc-voice button').click();
+  await L.locator('[data-msg="4"] audio').waitFor();
+  check('a voice note plays through a signed link', /object\/sign\/yanabee-chat/.test(await L.locator('[data-msg="4"] audio').getAttribute('src')));
+  await L.locator('[data-fk="tcm-3"]').click(); await L.locator('[data-fk="tchide-3"]').click(); await L.locator('[data-fk="tchide-3"]').click();
+  await L.waitForFunction(() => /أُخفيت هذه الرسالة/.test(document.querySelector('[data-msg="3"]').innerText));
+  check('the leader hides it; the voice note being heard is not redrawn', tc.msgs[2].hidden && (await L.locator('[data-msg="4"] audio').count()) === 1);
+  await L.locator('[data-fk="tchat-ta"]').fill('نلتقي بعد العصر'); await L.locator('[data-fk="tchat-send"]').click(); await wait(L, 5);
+  if (process.env.SHOTS) { await L.locator('[data-fk="tchat-stk"]').click(); await room(L).screenshot({ path: process.env.SHOTS + '/room-desk.png' }); }
+  check('leader console clean (team room)', L.errs.length === 0, L.errs.join('|'));
+  await close(L);
+  await wait(M, 5);
+  check('the open room of the member follows by itself', /نلتقي بعد العصر/.test(await room(M).innerText()) && /أُخفيت هذه الرسالة/.test(await M.locator('[data-msg="3"]').innerText()));
+  await M.locator('[data-fk="tcm-1"]').click(); await M.locator('[data-fk="tcown-1"]').click(); await M.locator('[data-fk="tcown-1"]').click();
+  await M.waitForFunction(() => /سُحبت هذه الرسالة/.test(document.querySelector('[data-msg="1"]').innerText));
+  check('a writer takes back their own message', tc.msgs[0].hidden);
+
+  const A = await enter('boss');
+  await A.locator('#at-comms').click();
+  await A.locator('[data-tchat-desk] [data-room]').waitFor();
+  await A.locator(`[data-fk="tcd-o-${T.id}"]`).click(); await wait(A, 5);
+  check('the admin opens any room and still reads what was hidden or taken back', /السلام عليكم يا فريق/.test(await room(A).innerText()) && /سحبها كاتبها/.test(await room(A).innerText()));
+  await A.locator('[data-fk="tcm-2"]').click(); await A.locator('[data-fk="tcmsel-2"]').selectOption('24'); await A.locator('[data-fk="tcmute-2"]').click();
+  await A.waitForFunction(() => /موقوف/.test(document.querySelector('[data-msg="2"]').textContent));
+  if (process.env.SHOTS) await A.locator('[data-tchat-desk]').screenshot({ path: process.env.SHOTS + '/desk.png' });
+  await A.locator('[data-fk="tcd-voice"]').uncheck(); await A.waitForFunction(() => { const c = document.querySelector('[data-fk="tcd-voice"]'); return c && !c.disabled && !c.checked; });
+  check('voice notes are switched off alone', !tc.conf.voice && tc.conf.open && tc.conf.images);
+  await A.locator('[data-tchat] [data-fk="atc-ta"]').waitFor();
+  check('admin console clean (team rooms)', A.errs.length === 0, A.errs.join('|'));
+  await close(A);
+  await M.locator('[data-tc-block="chat_muted"]').waitFor({ timeout: 9000 });
+  check('the muted member is told and can only read', (await M.locator('[data-fk="tchat-ta"]').count()) === 0);
+  await M.locator('[data-fk="tchat-open"]').click(); await M.waitForTimeout(150);
+  const n0 = fake.log.filter(l => /rpc\/yb_team_chat$/.test(l.path)).length; await M.waitForTimeout(6600);
+  check('a closed room asks the server nothing', fake.log.filter(l => /rpc\/yb_team_chat$/.test(l.path)).length === n0);
+  await close(M);
+
+  fake.c39 = false;
+  const old = await enter('la');
+  await old.waitForTimeout(300);
+  check('on a backend without 0039 the room and its menu entry stay hidden', !(await room(old).first().isVisible()) && !(await old.locator('[data-nav="tchat"]').isVisible()) && old.errs.length === 0);
+  await close(old);
 }
 
 section('network hosts and console');

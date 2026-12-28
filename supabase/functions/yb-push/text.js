@@ -23,6 +23,8 @@ export function pushMessage(kind, data) {
     judge_assigned: () => 'اختارتك الإدارة حكمًا. افتح «التحكيم» في حسابك.',
     results_published: () => 'أُعلنت النتائج النهائية للمسابقة.',
     announcement: () => `إعلان جديد: ${clip(d.title)}`,
+    team_chat: () => `رسائل جديدة في غرفة ${team}.`,
+    team_chat_report: () => `بلاغ جديد عن رسالة في غرفة ${team}.`,
     chat_report: () => 'بلاغ جديد في غرفة القادة.',
     chat_muted: () => 'أوقفت الإدارة مشاركتك مؤقتًا، ويمكنك القراءة.',
     post_pending: () => 'خبر جديد من قائد فريق ينتظر موافقتك.',
