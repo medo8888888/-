@@ -7787,6 +7787,17 @@ section('paid ad spots (0028): prices, a request, payment before approval, the a
   const until = async (pg, f) => { for (let i = 0; i < 80 && !f(); i++) await pg.waitForTimeout(100); return f(); };
   const today = new Date().toISOString().slice(0, 10);
 
+  /* ---- no ad booked yet: one quiet line invites one ---- */
+  for (const place of ['home', 'tournament']) {
+    const E = await open(fake, { label: 'c28-empty-' + place, path: place === 'home' ? 'index.html' : 'tournament.html' });
+    const spot = E.locator(`[data-yb-ads="${place}"]`);
+    await E.locator(`[data-yb-ads="${place}"]:not([hidden]) .ybad-inv`).waitFor({ timeout: 8000 });
+    check(`with no ad, ${place} shows «أعلن هنا» leading to the account page, not labelled as an ad`, /أعلن هنا/.test(await txt(spot)) && await spot.locator('a').getAttribute('href') === 'account.html' && await spot.locator('.ybad-tag').count() === 0);
+    check(`with no ad, the side spot on ${place} stays hidden`, await E.locator('[data-yb-ads="side"]').isHidden());
+    check(`${place} console clean (no ad)`, E.errs.length === 0, E.errs.join('|'));
+    await close(E);
+  }
+
   /* ---- the admin sets the prices ---- */
   const A = await open(fake, { label: 'c28-admin' });
   await settle(A); await signInOk(A, 'boss8@t.test');
@@ -7856,7 +7867,7 @@ section('paid ad spots (0028): prices, a request, payment before approval, the a
   const ht = await txt(H.locator('[data-yb-ads="home"]'));
   check('the home page shows the ad, labelled «إعلان», with its link marked sponsored', /إعلان/.test(ht) && /مكتبة النور/.test(ht) && /خصم 20% على المصاحف/.test(ht) && /sponsored/.test(await H.locator('[data-yb-ads="home"] a').getAttribute('rel')));
   await H.reload(); await H.waitForTimeout(800);
-  check('a «once a day» ad does not show again on the same device that day', await H.locator('[data-yb-ads="home"]').isHidden());
+  check('a «once a day» ad does not show again on the same device that day, and no invitation takes its place', await H.locator('[data-yb-ads="home"]').isHidden());
   check('the home page console clean (ad)', H.errs.length === 0, H.errs.join('|'));
   await close(H);
   const T = await open(fake, { label: 'c28-tour', path: 'tournament.html' });

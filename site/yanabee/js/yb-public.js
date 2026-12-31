@@ -145,9 +145,21 @@
     }
     return v;
   }
+  // no ad booked for this spot: one quiet line that invites one (home and tournament; never the side spot)
+  function invite(box) {
+    const card = el('div', 'ybad-inv'), a = el('a', 'ybt-a', 'أعلن هنا');
+    a.href = 'account.html';
+    card.append(el('span', null, 'مساحة لإعلان محل أو جهة تخدم أسر المسابقة.'), a);
+    box.querySelector('[data-yb-ads-box]').replaceChildren(card);
+    box.hidden = false;
+  }
   async function ads(box) {
     const gone = hiddenAds();
-    const rows = ((await (async () => { try { const r = await YB.rpc('yb_ads_live', { place: box.dataset.ybAds }); return r && r.ok && Array.isArray(r.data) ? r.data : null; } catch (e) { return null; } })()) || []).filter(x => !gone.includes(x.id));
+    let all = null;
+    try { const r = await YB.rpc('yb_ads_live', { place: box.dataset.ybAds }); if (r && r.ok && Array.isArray(r.data)) all = r.data; } catch (e) { /* offline: stay hidden */ }
+    if (!all) return;
+    if (!all.length) { if (box.dataset.ybAds !== 'side') invite(box); return; }
+    const rows = all.filter(x => !gone.includes(x.id));
     if (!rows.length) return;
     const today = (() => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; })();
     let seen = {};
