@@ -1,0 +1,39 @@
+/* Long pages as a list of chapters (js/chapters.js): calm rows, one open at a time. */
+.ch-bar{padding-block:clamp(28px,4vw,48px) 10px}
+.ch-bar[hidden]{display:none}
+.ch-bar .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px}
+.ch-bar p{margin:0;color:var(--muted)}
+.ch-sum{display:none}
+.has-ch section[data-ch]{padding-block:0!important;background:none!important;border:0!important}
+.has-ch section[data-ch]::before,.has-ch section[data-ch]::after{display:none!important}
+.has-ch section[data-ch] header:has(.ch-btn){position:relative;max-width:none;margin:0;padding-block:clamp(20px,2.6vw,28px);opacity:1;transform:none}
+.has-ch section[data-ch] header:has(.ch-btn)>div{flex:1;min-width:0}
+.has-ch section[data-ch] header:has(.ch-btn) h2{margin:0;font-size:clamp(1.2rem,2vw,1.5rem);line-height:1.5}
+.has-ch section[data-ch] header:has(.ch-btn) .kicker{display:none}
+.ch-btn{display:block;width:100%;margin:0;padding:0;padding-inline-end:44px;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.ch-btn::before{content:"";position:absolute;inset:0}
+.ch-btn::after{content:"";position:absolute;inset-inline-end:8px;top:50%;width:10px;height:10px;margin-top:-8px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .25s ease}
+.is-open .ch-btn::after{transform:translateY(5px) rotate(225deg)}
+.ch-btn:hover{color:var(--brand)}
+.ch-btn:focus-visible{outline:none}
+.ch-btn:focus-visible::before{outline:3px solid var(--brand);outline-offset:-3px;border-radius:6px}
+.has-ch section[data-ch]:not(.is-open) .ch-sum{display:block;margin:2px 0 0;padding-inline-end:44px;color:var(--muted);line-height:1.7}
+.has-ch section[data-ch]:not(.is-open) .sec-sub{display:none}
+.has-ch section[data-ch].is-open header h2{font-size:clamp(1.5rem,2.8vw,2.1rem)}
+.ch-panel{padding-block:8px clamp(44px,6vw,76px)}
+.has-ch .ch-panel{border-bottom:1px solid var(--line)}
+.ch-panel[hidden]{padding-block:0}
+/* the Quran page: its side index repeats the list, so it shows only with the whole page open */
+.has-ch:not(.ch-every) .q-aside{display:none}
+.has-ch:not(.ch-every) .q-layout{display:block;max-width:1200px}
+.q-layout .ch-bar .wrap{padding:0;max-width:none}
+.has-ch .q-sec[data-ch]:not(.is-open) .q-paren{font-size:.8em}
+@media (prefers-reduced-motion:no-preference){.is-open>.wrap>.ch-panel,.is-open>.ch-panel{animation:ch-in .35s ease-out both}}
+@keyframes ch-in{from{opacity:0}to{opacity:1}}
+@media print{
+  .ch-bar{display:none!important}
+  .ch-panel,.ch-panel[hidden]{display:block!important;content-visibility:visible!important}
+  .has-ch .ch-panel{padding:0;border:0}
+  .ch-sum{display:none!important}
+  .ch-btn::after{display:none}
+}
